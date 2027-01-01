@@ -63,6 +63,9 @@ try {
 
   await play(2500);
   check("it plays live while the song plays", !(await track(lead)).resting);
+  // Why a heavy track isn't resting, as the load panel says it.
+  const why = async () => (await app.send({ type: "audio.plugins" })).awake.find((a) => a.trackId === lead)?.why;
+  check("the load panel says it waits for the song to stop", (await why()) === "playing", await why());
   await stop();
   check("left alone after a save, the heavy track rests", await toRest(), JSON.stringify((await track(lead)).resting));
   const now = await state();
@@ -90,6 +93,11 @@ try {
   check("moving a plugin's control has it play live, at once", set.ok && !(await track(lead)).resting, JSON.stringify(set));
   await stop();
   check("changed since the save, it stays live", !(await until(async () => (await track(lead)).resting === true, 5000)));
+  check("the load panel says it waits for a save", (await why()) === "unsaved", await why());
+  await app.evaluate(`document.querySelector(".status-load").click()`);
+  check("in words, with its name", await until(() => app.evaluate(`/Lead.*Rests once the song is saved/.test(document.querySelector(".load-panel-awake")?.textContent ?? "")`), 5000));
+  await shot(app, "load-panel-awake");
+  await app.evaluate(`document.querySelector(".status-load").click()`);
 
   // Saved again, it rests on its new sound; then undo.
   await app.send({ type: "project.save" });
@@ -118,6 +126,7 @@ try {
   await app.send({ type: "midi.setCurrentTrack", id: lead });
   await sleep(300);
   check("selecting the instrument has it ready to play", !(await track(lead)).resting);
+  check("the load panel says it is selected", (await why()) === "selected", await why());
   await app.send({ type: "midi.setCurrentTrack", id: other });
 
   check("and it rests when another is selected", await toRest());
@@ -125,6 +134,7 @@ try {
   // By hand: the moon clicked keeps it live; Rest Now has even a light, selected track rest.
   await app.evaluate(`document.querySelector(".track-resting").click()`);
   check("clicking the moon has it play live, and it stays so", !(await until(async () => (await track(lead)).resting === true, 6000)));
+  check("the load panel says the user had it play live", (await why()) === "live", await why());
   await app.send({ type: "editing.set", restAbove: 100 });
   await app.send({ type: "midi.setCurrentTrack", id: lead });
   const asked = await app.send({ type: "track.rest", id: lead });

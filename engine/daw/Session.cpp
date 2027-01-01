@@ -2941,7 +2941,11 @@ void Session::handle (const juce::String& type, const juce::var& c, Reply reply)
         for (auto* t : te::getAudioTracks (edit))
             if (keptsound::isResting (*t))
                 resting.add (object ({ { "trackId", idOf (*t) }, { "track", t->getName() } }));
-        return reply (ok ({ { "plugins", list }, { "resting", resting } }));
+        juce::Array<juce::var> awake;
+        for (auto* t : te::getAudioTracks (edit))
+            if (heavyTracks.count (idOf (*t)) > 0 && ! freeze::isFrozen (*t))
+                awake.add (object ({ { "trackId", idOf (*t) }, { "track", t->getName() }, { "why", whyAwake (*t) } }));
+        return reply (ok ({ { "plugins", list }, { "resting", resting }, { "awake", awake } }));
     }
 
     if (type == "transport.toggle")
@@ -10234,6 +10238,54 @@ void Session::noteTrackLoads()
     }
 }
 
+juce::String Session::inUse (te::AudioTrack& track, bool asked)
+{
+    if (automation::modeOf (track) != te::AutomationMode::read)
+        return "automation";
+    if (pluginWindows.anyOpenOn (track))
+        return "window";
+
+    // One that can be played or recorded onto stays live; one only selected rests if it was asked to.
+    const auto takesMidi = midiinput::takesMidi (track);
+    if (takesMidi ? midiArmed.contains (track.itemID) : recording::isArmed (track))
+        return "armed";
+    if (takesMidi && ! asked && midiFollowsSelection() && track.itemID == midiCurrent)
+        return "selected";
+
+    for (auto* plugin : track.pluginList)
+        if (auto* isolated = automation::isolatedOf (*plugin); isolated != nullptr && isolated->hasCrashed())
+            return "crashed";
+    return {};
+}
+
+juce::String Session::whyAwake (te::AudioTrack& track)
+{
+    if (! daw.getSettings().getBoolValue ("keepTrackSounds", true))
+        return "off";
+    if (! keptsound::canBeKept (track))
+        return "never";
+
+    const auto id = idOf (track);
+    if (keptLive.count (id) > 0)
+        return "live";
+    if (const auto use = inUse (track, restAsked.count (id) > 0); use.isNotEmpty())
+        return use;
+    if (project->isUntitled() || knownDirty == true)
+        return "unsaved";
+
+    // Two renders of it differed, so it may only rest when asked to. (savedSong is read once it was about to rest.)
+    if (restSaved == project->getSavedCount() && restSong == songSerial && restAsked.count (id) == 0)
+    {
+        const auto place = folders::tracksInOrder (project->getEdit()).indexOf (&track);
+        if (const auto* saved = savedSong["tracks"].getArray(); saved != nullptr && juce::isPositiveAndBelow (place, saved->size()))
+            if (const auto kept = keptsound::find (project->getBundle(), savedSong, saved->getReference (place));
+                kept.has_value() && kept->current && kept->compared && ! kept->steady)
+                return "uneven";
+    }
+
+    return project->getEdit().getTransport().isPlaying() ? "playing" : "soon";
+}
+
 void Session::restHeavyTracks()
 {
     const auto now = juce::Time::getMillisecondCounter();
@@ -10244,24 +10296,14 @@ void Session::restHeavyTracks()
         return;
 
     juce::Array<te::Track*> tracks = folders::tracksInOrder (project->getEdit());
-    const auto follows = midiFollowsSelection();
     const auto mayRest = [&] (te::Track* t) -> te::AudioTrack*
     {
         auto* track = dynamic_cast<te::AudioTrack*> (t);
         const auto wasAsked = track != nullptr && restAsked.count (idOf (*track)) > 0;
         if (track == nullptr || (! wasAsked && (heavyTracks.count (idOf (*track)) == 0 || keptLive.count (idOf (*track)) > 0
                                                 || now - lastPlayedTime < 3000)) || freeze::isFrozen (*track)
-            || automation::modeOf (*track) != te::AutomationMode::read || pluginWindows.anyOpenOn (*track))
+            || inUse (*track, wasAsked).isNotEmpty())
             return nullptr;
-
-        // One that can be played or recorded onto stays live; one only selected rests if it was asked to.
-        if (midiinput::takesMidi (*track) ? midiArmed.contains (track->itemID) || (follows && ! wasAsked && track->itemID == midiCurrent)
-                                          : recording::isArmed (*track))
-            return nullptr;
-
-        for (auto* plugin : track->pluginList)
-            if (auto* isolated = automation::isolatedOf (*plugin); isolated != nullptr && isolated->hasCrashed())
-                return nullptr;
         return track;
     };
 

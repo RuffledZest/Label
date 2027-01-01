@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { send } from "../bridge/client";
-import type { PluginLoad } from "../bridge/protocol";
+import type { AwakeReason, PluginLoad } from "../bridge/protocol";
 import { t } from "../i18n/i18n";
 import { HelpButton } from "../help/HelpButton";
+import { awakeWords } from "./awake";
 import { rankLoads, shownLatency, shownLoad } from "./loadFigures";
 
 /** The most plugins it lists: the ones below use next to nothing. */
@@ -16,6 +17,7 @@ export function LoadPanel({ left, onTrack, onSettings, onClose }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [plugins, setPlugins] = useState<PluginLoad[] | null>(null);
   const [resting, setResting] = useState<string[]>([]);
+  const [awake, setAwake] = useState<{ trackId: string; track: string; why: AwakeReason }[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -24,6 +26,7 @@ export function LoadPanel({ left, onTrack, onSettings, onClose }: Props) {
       if (!live || !reply.ok) return;
       setPlugins((before) => rankLoads(before ?? [], reply.plugins));
       setResting(reply.resting.map((r) => r.track));
+      setAwake(reply.awake);
     };
     void ask();
     const timer = setInterval(() => void ask(), 1000);
@@ -87,6 +90,16 @@ export function LoadPanel({ left, onTrack, onSettings, onClose }: Props) {
       </ul>
       {resting.length > 0 && (
         <p className="load-panel-note load-panel-resting">{t("Playing their kept sound to save time: {names}. Edit or play one and it plays live again.", { names: resting.join(", ") })}</p>
+      )}
+      {awake.length > 0 && (
+        <div className="load-panel-note load-panel-awake">
+          {t("Heavy tracks playing live:")}
+          <ul>
+            {awake.map((a) => (
+              <li key={a.trackId}>{t("{track}: {reason}.", { track: a.track, reason: awakeWords(a.why) })}</li>
+            ))}
+          </ul>
+        </div>
       )}
       <p className="load-panel-note">{t("Freezing a track, or a larger buffer, gives the rest more room.")}</p>
       <div className="load-panel-foot">

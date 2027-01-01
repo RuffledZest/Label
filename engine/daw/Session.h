@@ -633,6 +633,11 @@ private:
     std::set<juce::String> toWake;               // changed; woken in the next update
     void noteTrackLoads();
     void restHeavyTracks();
+    /** What on the track itself keeps it from resting now ("armed", "selected", "automation", "window",
+        "crashed"), or empty. asked: the user had it rest, so being selected doesn't count. */
+    juce::String inUse (te::AudioTrack&, bool asked);
+    /** Why a heavy track plays live (AwakeReason in protocol.ts), for the load panel. */
+    juce::String whyAwake (te::AudioTrack&);
     void wake (te::AudioTrack&, bool forNow = false); // forNow: one the user had rest does so again after
     void wakeAll();
     void wakeFor (te::AutomatableParameter&);

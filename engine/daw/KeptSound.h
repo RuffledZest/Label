@@ -40,6 +40,9 @@ juce::File folderIn (const juce::File& bundle);
     frozen (its freeze file plays without its plugins anyway). */
 bool isWanted (const juce::var& track);
 
+/** The same for a track of the open song (a bus or a vocal track isn't one). */
+bool canBeKept (te::AudioTrack&);
+
 /** What shapes the track's sound before its fader, as a short text: the same for the same sound.
     Its name, colour, fader, pan, mute, solo, sends and where it plays into don't count. */
 juce::String fingerprint (const juce::var& song, const juce::var& track);
@@ -53,6 +56,7 @@ struct Kept
     double start = 0;   // seconds into the song
     bool current = true; // false: the track was changed after its sound was kept
     bool steady = false; // rendered twice, it was equally loud throughout
+    bool compared = false; // it was rendered twice: steady is known
 };
 
 /** The kept sound for a track of this song, or none. */

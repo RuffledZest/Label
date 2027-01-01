@@ -256,6 +256,7 @@ plays live again.
 - Changing a resting track's sound means the next save, and another quiet moment, before it rests again.
 - An instrument track you have selected or armed stays live, so you can play it. So do vocal tracks, buses,
   the master, tracks with a sidechain, and tracks writing automation.
+- Click the audio load in the status bar to see which heavy tracks still play live, and why.
 - Exports, bounces and freezes always use the plugins themselves.
 - **Settings → Editing → Your plugins** switches it off, together with the kept sounds it uses
   ([Your plugins](plugins.md#a-song-with-a-plugin-you-dont-have)).
