@@ -1147,6 +1147,9 @@ export type VocalState = {
   silent: number[];
   /** Lyrics the voicebank has no sound for (sung on their vowel instead). */
   missing: string[];
+  /** A UTAU voicebank's recordings that can't be used, with the lyric they were for (silent): not
+      there, not readable, or ending before the part their oto.ini line gives. */
+  unplayable: { lyric: string; file: string }[];
   /** Auto-pitch strength, 0..2 (1 = default). */
   expression: number;
   /** "en": lyrics are English words (one per note, "+" for each further syllable). */

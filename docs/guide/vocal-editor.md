@@ -58,6 +58,9 @@ The editor has two tools in its bar: **Notes** (**N**) and the **Pitch** pen (**
   **Breathe Between Phrases** for one in every gap. A breath is a note with the lyric `br`, to move,
   shorten or make quieter like any other. Every AI voice has a breath. A UTAU voicebank has one only if
   its maker recorded it: if not, the note is silent and counts under "lyrics missing".
+- **"1 sound silent"** on a UTAU track: the voicebank lists that sound, but its recording is missing or can't be
+  read. Hover it for the file's name, or click it to show the notes. Put the recording back in the voicebank's
+  folder, and the next edit sings it.
 - Japanese lyrics can be kana (さくら) or romaji (sakura). `+` holds the note before.
 - For English, choose **English** under Lyrics in the editor's Track panel. Type one word per
   note, and give each further syllable its own `+` note ("amazing" is 3 notes). An English UTAU

@@ -28,6 +28,8 @@
   no longer makes the other tracks jump.
 - Fixed: Label's window flashed white as it closed. While it starts it now shows Label's mark, not an empty
   window.
+- Fixed: a UTAU voicebank with a recording missing sang silence there without a word. The track now says how many sounds are
+  silent and which files they need, and a click shows the notes.
 - **Japanese instruments**: koto, shamisen, biwa, shakuhachi, shinobue and taiko drums, in the browser and in
   Change Sound. The flutes play joined notes in one breath, and their Breath knob goes from none at all to very
   airy. The strings have Buzz and Ring.

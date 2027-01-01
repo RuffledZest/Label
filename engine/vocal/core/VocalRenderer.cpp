@@ -485,7 +485,12 @@ void TrackRenderer::setScore (std::vector<Part> parts, const Expression& express
         for (auto it = core->done.begin(); it != core->done.end();)
         {
             const auto failedLongAgo = it->second->error.isNotEmpty() && now - it->second->failedAt > 10000.0;
-            it = keys.count (it->first) == 0 || failedLongAgo ? core->done.erase (it) : std::next (it);
+
+            // A recording the voicebank lacked that is there now: sing the phrase again with it.
+            const auto& lacked = it->second->unplayable;
+            const auto putBack = std::any_of (lacked.begin(), lacked.end(), [] (const auto& s) { return s.absent && juce::File (s.file).existsAsFile(); });
+
+            it = keys.count (it->first) == 0 || failedLongAgo || putBack ? core->done.erase (it) : std::next (it);
         }
 
         for (const auto& w : wanted)
@@ -557,6 +562,7 @@ void TrackRenderer::setScore (std::vector<Part> parts, const Expression& express
                 result->pitch = std::move (rendered.pitch);
                 result->peaks = result->audio.getNumChannels() > 0 ? framePeaks (result->audio, result->pitch.size()) : std::vector<float> {};
                 result->phonemes = std::move (rendered.phonemes);
+                result->unplayable = std::move (rendered.unplayable);
 
                 for (auto& p : result->phonemes)
                     p.begin -= origin;
@@ -638,6 +644,10 @@ void TrackRenderer::publish()
                 for (const auto& lyric : audio->missing)
                     next.missing.addIfNotAlreadyThere (lyric);
 
+                for (const auto& sound : audio->unplayable)
+                    if (std::find (next.unplayable.begin(), next.unplayable.end(), sound) == next.unplayable.end())
+                        next.unplayable.push_back (sound);
+
                 for (const auto& p : audio->phonemes)
                     if (p.note < w.phrase.size())
                         nextPhonemes.push_back ({ w.phrase[p.note].source, p.alias, w.start + p.begin, p.overlap,
@@ -670,6 +680,7 @@ void TrackRenderer::publish()
     {
         const std::scoped_lock sl (statusLock);
         changed = next.phrases != status.phrases || next.rendered != status.rendered || next.missing != status.missing
+               || next.unplayable != status.unplayable
                || next.problem != status.problem || next.silent != status.silent
                || next.generation != status.generation;
         status = std::move (next);
@@ -689,6 +700,21 @@ void TrackRenderer::retireOldPlaylists()
     playlists.erase (std::remove_if (playlists.begin(), playlists.end(),
                                      [&] (const auto& p) { return p.get() != live && p.get() != reading; }),
                      playlists.end());
+}
+
+juce::Array<juce::var> TrackRenderer::toVar (const std::vector<UnplayableSound>& sounds)
+{
+    juce::Array<juce::var> list;
+
+    for (const auto& s : sounds)
+    {
+        auto* o = new juce::DynamicObject();
+        o->setProperty ("lyric", s.lyric);
+        o->setProperty ("file", s.file);
+        list.add (juce::var (o));
+    }
+
+    return list;
 }
 
 juce::Array<juce::var> TrackRenderer::toVar (const std::vector<Silence>& silent)

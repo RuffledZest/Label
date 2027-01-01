@@ -1,7 +1,7 @@
 // The notes behind "2 lyrics missing" (ui/src/vocal/findMissing.ts). Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clipsWithMissing, missingNotes, nextClip, onShowMissing, showMissing } from "../../ui/src/vocal/findMissing.ts";
+import { clipsWithMissing, missingNotes, nextClip, onShowMissing, showMissing, silentSounds } from "../../ui/src/vocal/findMissing.ts";
 
 const words = (...lyrics: (string | undefined)[]) => lyrics.map((lyric) => (lyric === undefined ? {} : { lyric }));
 const clips = [
@@ -14,6 +14,12 @@ const clips = [
 test("the notes with a missing lyric, however it was spaced", () => {
   assert.deepEqual(missingNotes(clips[2].notes, ["ぱ", "ぴ"]), [1, 2]);
   assert.deepEqual(missingNotes(clips[1].notes, ["ぱ"]), []);
+});
+
+test("recordings that can't be used: each file once, by name, with the lyrics they were for", () => {
+  const gone = [{ lyric: "か", file: "C:\\voice\\A3\\か.wav" }, { lyric: "ka", file: "C:\\voice\\A3\\か.wav" }, { lyric: "き", file: "/voice/き.wav" }];
+  assert.deepEqual(silentSounds(gone), { count: 2, files: "か.wav, き.wav", lyrics: ["か", "ka", "き"] });
+  assert.equal(silentSounds(gone, 1).files, "か.wav, …");
 });
 
 test("their clips in time order, without muted ones", () => {

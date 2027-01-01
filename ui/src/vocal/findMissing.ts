@@ -16,6 +16,18 @@ export function clipsWithMissing(clips: readonly Clip[], missing: readonly strin
     .map((c) => c.id);
 }
 
+/** A voicebank's recordings that can't be used: how many, their names for a tooltip (the first few), and
+    the lyrics they were for. */
+export function silentSounds(unplayable: readonly { lyric: string; file: string }[], most = 6) {
+  const files = [...new Set(unplayable.map((u) => u.file))];
+  const names = files.slice(0, most).map((f) => f.slice(Math.max(f.lastIndexOf("/"), f.lastIndexOf("\\")) + 1));
+  return {
+    count: files.length,
+    files: names.join(", ") + (files.length > most ? ", …" : ""),
+    lyrics: [...new Set(unplayable.map((u) => u.lyric))],
+  };
+}
+
 /** The clip after the one shown last, so each click goes on to the next. */
 export const nextClip = (ids: readonly string[], last: string | null): string | undefined => ids[(ids.indexOf(last ?? "") + 1) % ids.length];
 

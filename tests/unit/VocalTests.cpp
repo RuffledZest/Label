@@ -2,6 +2,7 @@
 #include "TestHelpers.h"
 #include "TestVoice.h"
 #include "vocal/core/SincResampler.h"
+#include "vocal/core/VocalRenderer.h"
 #include "vocal/utau/Kana.h"
 #include "vocal/utau/Phonemizer.h"
 #include "vocal/utau/Synthesizer.h"
@@ -511,6 +512,66 @@ TEST_CASE ("breaths: heard as recorded before the phrase, without a pitch")
     CHECK (vowel > 3.0 * breath);
     CHECK (measuredPitch (r, 1.05, 1.3) == 0);
     CHECK (std::abs (cents (measuredPitch (r, 1.6, 1.9), 60)) < 25);
+}
+
+TEST_CASE ("a sound whose recording is missing, unreadable or too short is silent, and says so")
+{
+    TempFolder temp;
+    makeTestVoicebank (temp.dir);
+    const auto file = [&] (const char* name) { return temp.dir.getChildFile (u8 (name)); };
+    REQUIRE (file ("か.wav").deleteFile());
+    REQUIRE (file ("さ.wav").replaceWithText ("not a recording"));
+
+    juce::String error;
+    const auto bank = Voicebank::load (temp.dir, error);
+    REQUIRE_MESSAGE (bank != nullptr, error);
+
+    AnalysisCache cache;
+    juce::StringArray missing;
+    const Phrase phrase { note (1.0, 1.5, 60, "a"), note (1.5, 2.0, 60, "ka"), note (2.0, 2.5, 60, "sa"), note (2.5, 3.0, 60, "ka"), note (3.0, 3.5, 60, "i") };
+    const auto r = renderPhrase (*bank, phrase, cache, missing);
+
+    CHECK (missing.isEmpty()); // the bank has those sounds; only their recordings are gone
+    CHECK (rms (r, 1.2, 1.4) > 0.05);
+    CHECK (rms (r, 1.7, 1.9) < 0.002);
+    CHECK (rms (r, 3.2, 3.4) > 0.05);
+
+    REQUIRE (r.unplayable.size() == 2);
+    CHECK (r.unplayable[0] == UnplayableSound { "ka", file ("か.wav").getFullPathName(), true });
+    CHECK (r.unplayable[1] == UnplayableSound { "sa", file ("さ.wav").getFullPathName(), false });
+
+    // Nothing but such sounds: no audio at all, and it still says why.
+    const auto alone = renderPhrase (*bank, { note (1.0, 1.5, 60, "ka") }, cache, missing);
+    CHECK (alone.audio.getNumSamples() == 0);
+    CHECK (alone.unplayable.size() == 1);
+
+    // A voice with everything in place lists none.
+    CHECK (renderPhrase (*testVoice(), phrase, cache, missing).unplayable.empty());
+}
+
+TEST_CASE ("a recording put back in the voicebank is sung after the next edit")
+{
+    TempFolder temp;
+    makeTestVoicebank (temp.dir);
+    const auto recording = temp.dir.getChildFile (u8 ("か.wav")), away = temp.dir.getChildFile ("away.bin");
+    REQUIRE (recording.moveFileTo (away));
+
+    juce::String error;
+    const auto bank = Voicebank::load (temp.dir, error);
+    REQUIRE_MESSAGE (bank != nullptr, error);
+
+    juce::SharedResourcePointer<VocalEngine> engine;
+    TrackRenderer renderer;
+    const std::vector<VocalNote> notes { note (0.0, 0.5, 60, "a"), note (0.5, 1.0, 60, "ka") };
+
+    renderer.setScore (bank, notes);
+    REQUIRE (waitFor ([&] { return renderer.getStatus().isReady(); }, 30000));
+    REQUIRE (renderer.getStatus().unplayable.size() == 1);
+    CHECK (renderer.getStatus().unplayable.front().lyric == "ka");
+
+    REQUIRE (away.moveFileTo (recording));
+    renderer.setScore (bank, notes);
+    REQUIRE (waitFor ([&] { const auto s = renderer.getStatus(); return s.isReady() && s.unplayable.empty(); }, 30000));
 }
 
 TEST_CASE ("after a very short note, a sound's vowel still starts on its note")

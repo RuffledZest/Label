@@ -823,6 +823,18 @@ RenderedPhrase renderPhrase (const Voicebank& bank, const Phrase& phrase, const 
         result.phonemes.push_back ({ units[u].firstNote, units[u].oto != nullptr ? units[u].alias : juce::String(), placed[u].begin,
                                      u > 0 ? placed[u].fadeIn : 0.0 });
 
+    for (size_t u = 0; u < units.size(); ++u)
+    {
+        if (units[u].oto == nullptr || placed[u].sound != nullptr)
+            continue;
+
+        const auto file = privateCopy (units[u].oto->file);
+        UnplayableSound sound { phrase[units[u].firstNote].lyric.trim(), file.getFullPathName(), ! file.existsAsFile() };
+
+        if (std::find (result.unplayable.begin(), result.unplayable.end(), sound) == result.unplayable.end())
+            result.unplayable.push_back (std::move (sound));
+    }
+
     int bins = 0, fftSize = 0;
     for (const auto& p : placed)
         if (p.sound != nullptr)
