@@ -4,6 +4,7 @@
 #include "daw/Bounce.h"
 #include "daw/Freeze.h"
 #include "daw/Log.h"
+#include "daw/PitchEdits.h"
 #include "daw/SafeWrite.h"
 #include "daw/Sends.h"
 #include "daw/Takes.h"
@@ -16,6 +17,25 @@ namespace label::keptsound
 namespace
 {
     constexpr auto indexName = "kept.json";
+
+    /** Has the track's recordings play their pitch-corrected copies, as in the open song (an opened copy
+        plays them as recorded). False if one of those isn't made yet. */
+    bool playCorrected (te::AudioTrack& track, const juce::File& bundle)
+    {
+        for (auto* clip : track.getClips())
+            if (auto* wave = dynamic_cast<te::WaveAudioClip*> (clip); wave != nullptr && pitchedits::sync (*wave, bundle) != juce::File())
+                return false;
+        return true;
+    }
+
+    bool hasPitchEdits (const juce::var& track)
+    {
+        if (const auto* clips = track["clips"].getArray())
+            for (const auto& clip : *clips)
+                if (clip.hasProperty ("pitchEdits"))
+                    return true;
+        return false;
+    }
 
     /** A copy of an object without some of its properties. */
     juce::var without (const juce::var& object, std::initializer_list<const char*> names)
@@ -127,7 +147,8 @@ bool canBeKept (te::AudioTrack& track)
 juce::String fingerprint (const juce::var& song, const juce::var& track)
 {
     const auto sound = without (track, { "name", "colour", "mute", "solo", "volumeDb", "pan", "sends", "output", "folder", "freeze", "midiControls" });
-    const auto text = (juce::JSON::toString (sound, true) + "\n" + juce::JSON::toString (song["tempo"], true)).toStdString();
+    const auto text = (juce::JSON::toString (sound, true) + "\n" + juce::JSON::toString (song["tempo"], true)
+                       + (hasPitchEdits (track) ? "\ncorrected" : "")).toStdString(); // unlike the ones first kept without their corrections
 
     // FNV-1a, with the length: it only has to tell a changed track from an unchanged one.
     juce::uint64 hash = 14695981039346656037ull;
@@ -384,8 +405,8 @@ void Keeper::next()
         copy = Project::open (engine, bundle, error, warnings, &alone);
         auto* track = copy != nullptr ? te::getAudioTracks (copy->getEdit())[0] : nullptr;
 
-        // Something missing (a plugin, a sample): it would be kept without it, over a good one.
-        if (track == nullptr || ! warnings.isEmpty() || freeze::isFrozen (*track) || track->getClips().isEmpty())
+        // Something missing (a plugin, a sample, a corrected recording): it would be kept without it, over a good one.
+        if (track == nullptr || ! warnings.isEmpty() || freeze::isFrozen (*track) || track->getClips().isEmpty() || ! playCorrected (*track, bundle))
         {
             copy.reset();
             continue;

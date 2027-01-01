@@ -56,7 +56,7 @@ inline const juce::Identifier restingMark { "labelResting" };
 void freeze (te::AudioTrack&, const juce::File& file, double startSeconds, juce::UndoManager*);
 
 /** Unfreezes the track: its clips and plugins play live again. The file is left on disk (undo
-    may freeze the track again); a save removes freeze files no track uses (removeUnused). */
+    may freeze the track again); opening the song removes freeze files no track uses (removeUnused). */
 void unfreeze (te::AudioTrack&, juce::UndoManager*);
 
 /** Why an edit to a frozen track's clips, instrument, voice, input stage or effects is refused. */
