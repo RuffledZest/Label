@@ -13,6 +13,8 @@
   has them under Lyrics in the Vocal Editor. Type one syllable per note, with spaces between, or Chinese characters.
 - **The assistant works with your own plugins**: it can find the VST3, CLAP and Audio Unit plugins you have, add them,
   read their controls and set them to what they should read ("threshold to -18 dB"), each as one undo step.
+- Fixed: Label could crash as the assistant finished answering, with AI providers that end by saying how much
+  was used.
 - **Rest Now**, in a track's right-click menu, has it play a recording of itself at once to save processor time, with
   no waiting. Click the moon by its name to have it play live again.
 - **Freeze** and **Bounce in Place** say so before they start when there isn't enough room on the disk, and how much they need.

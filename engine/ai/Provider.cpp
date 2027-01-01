@@ -641,9 +641,10 @@ void OpenAiAccumulator::apply (const juce::var& chunk)
         usage.output = (int) u["completion_tokens"];
     }
 
-    const auto& choice = chunk["choices"][0];
-    if (! choice.isObject())
-        return;
+    const auto* choices = chunk["choices"].getArray();
+    if (choices == nullptr || choices->isEmpty() || ! choices->getReference (0).isObject())
+        return; // [0] of a var that holds none reads past its end
+    const auto& choice = choices->getReference (0);
 
     const auto& delta = choice["delta"];
     if (delta["content"].isString())

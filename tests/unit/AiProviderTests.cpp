@@ -247,7 +247,9 @@ TEST_CASE ("AI providers: an OpenAI-compatible turn joins streamed tool calls by
         R"({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_a","type":"function","function":{"name":"set_tempo","arguments":"{\"bp"}}]}}]})",
         R"({"choices":[{"index":0,"delta":{"tool_calls":[{"index":1,"id":"call_b","type":"function","function":{"name":"get_song","arguments":""}}]}}]})",
         R"({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"m\": 90}"}}]}}]})",
-        R"({"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]})" }, false) });
+        R"({"choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]})",
+        R"({"choices":[],"usage":{"prompt_tokens":120,"completion_tokens":8}})", // what it used, with no choices
+        R"({"id":"x"})" }, false) });
     http->replies.back().lines.addArray ({ "data: [DONE]", "" });
     http->replies.push_back ({ 200, juce::StringArray { "data: {\"choices\":[{\"delta\":{\"content\":\"Set.\"},\"finish_reason\":\"stop\"}]}", "", "data: [DONE]", "" } });
 
@@ -264,6 +266,8 @@ TEST_CASE ("AI providers: an OpenAI-compatible turn joins streamed tool calls by
     CHECK (turn.calls[1].name == "get_song");
     CHECK (turn.calls[1].argsValid);     // no arguments: {}
     CHECK (turn.wantsTools());
+    CHECK (turn.usage.input == 120);
+    CHECK (turn.usage.output == 8);
 
     const auto& first = http->sent[0];
     CHECK (first.url == "http://localhost:11434/v1/chat/completions");
