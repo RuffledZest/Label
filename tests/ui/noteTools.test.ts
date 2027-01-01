@@ -82,6 +82,77 @@ test("humanize stays small, and in range", () => {
   assert.equal(humanize([note(60, 0)], [0], () => 0)!.notes[0].start, 0); // never before the clip
 });
 
+/** Returns the given numbers in turn, over and over: humanize draws a start, then a loudness, per note. */
+const draws = (...values: number[]) => {
+  let k = 0;
+  return () => values[k++ % values.length];
+};
+
+test("humanize: two touching notes of one pitch moving towards each other don't overlap", () => {
+  const h = humanize([note(60, 0), note(60, 1)], [0, 1], draws(1, 0.5, 0, 0.5))!.notes;
+  near(h[0].start, 1 / 40);
+  near(h[1].start, 1 - 1 / 40);
+  near(h[0].start + h[0].length, h[1].start); // the first ends where the second now starts
+  near(h[1].length, 1);
+});
+
+test("humanize: a selected note runs up to an unselected one of its pitch and no further", () => {
+  const h = humanize([note(60, 0), note(60, 1)], [0], draws(1, 0.5))!.notes;
+  near(h[0].start, 1 / 40);
+  near(h[0].start + h[0].length, 1);
+  assert.deepEqual(h[1], note(60, 1)); // not selected: as it was
+  const back = humanize([note(60, 0), note(60, 1)], [1], draws(0, 0.5))!.notes;
+  assert.equal(back[1].start, 1); // held back: it would have started inside the unselected note
+  assert.deepEqual(back[0], note(60, 0));
+});
+
+test("humanize: notes of other pitches don't hold a note back", () => {
+  const h = humanize([note(60, 0), note(62, 1)], [0, 1], draws(1, 0.5))!.notes;
+  near(h[0].start, 1 / 40);
+  assert.equal(h[0].length, 1);
+  near(h[1].start, 1 + 1 / 40);
+});
+
+test("humanize: an overlap that was there before doesn't get longer", () => {
+  const h = humanize([note(60, 0, 1.5), note(60, 1)], [0], draws(1, 0.5))!.notes;
+  assert.equal(h[0].start, 0);
+  assert.equal(h[0].length, 1.5);
+  const two = humanize([note(60, 0, 1.5), note(60, 1)], [0, 1], draws(1, 0.5, 0, 0.5))!.notes;
+  assert.equal(two[0].start, 0);
+  assert.equal(two[1].start, 1);
+});
+
+test("humanize keeps each pitch's notes in order, with no new overlaps, in fast runs", () => {
+  let seed = 7;
+  const random = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  // Runs of 32nd and 16th notes (1/8 and 1/16 beat apart, MIN_NOTE is 1/16), some touching, some with a gap,
+  // on two pitches, with a chord's worth of notes starting together.
+  const notes: Note[] = [];
+  for (let k = 0; k < 32; k++) notes.push(note(60, k / 8, k % 3 ? 1 / 8 : 1 / 16));
+  for (let k = 0; k < 32; k++) notes.push(note(62, k / 16, 1 / 16));
+  notes.push(note(64, 1, 0.5), note(64, 1, 0.5));
+  for (let trial = 0; trial < 200; trial++) {
+    const selected = notes.map((_, i) => i).filter(() => random() < 0.7);
+    const h = humanize(notes, selected, random)!.notes;
+    assert.equal(h.length, notes.length);
+    notes.forEach((n, i) => {
+      if (!selected.includes(i)) return assert.deepEqual(h[i], n, `note ${i} isn't selected`);
+      assert.ok(Math.abs(h[i].start - n.start) <= 1 / 40 + 1e-9, `note ${i} moved too far`);
+      assert.ok(h[i].length >= Math.min(n.length, 1 / 16) - 1e-9, `note ${i} is too short`);
+      assert.ok(h[i].start >= 0);
+    });
+    for (const pitch of [60, 62, 64]) {
+      const row = notes.map((_, i) => i).filter((i) => notes[i].pitch === pitch);
+      for (let k = 1; k < row.length; k++) {
+        const [a, b] = [row[k - 1], row[k]];
+        assert.ok(h[a].start <= h[b].start + 1e-9, `pitch ${pitch}: notes ${a} and ${b} swapped`);
+        const wasApart = notes[a].start + notes[a].length <= notes[b].start + 1e-9;
+        if (wasApart) assert.ok(h[a].start + h[a].length <= h[b].start + 1e-9, `pitch ${pitch}: note ${a} runs into ${b}`);
+      }
+    }
+  }
+});
+
 test("a drum's row filled every so many steps, on the song's beats, inside the clip", () => {
   const g = { step: 0.25, origin: 0 };
   const filled = fillRow([note(36, 0.25), note(38, 0.25), note(36, 9)], 36, 4, 0, 4, g);

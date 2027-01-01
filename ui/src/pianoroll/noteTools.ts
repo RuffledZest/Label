@@ -130,17 +130,54 @@ export function chop(notes: Note[], selected: Iterable<number>, grid: number): E
 
 // ---- Feel ---------------------------------------------------------------------------------------
 
-/** Small differences in time (up to 1/40 beat either way) and loudness (up to 10), as played by hand. */
+/** Small differences in time (up to 1/40 beat either way) and loudness (up to 10), as played by hand.
+    Notes of the same pitch keep their order, and a moved note doesn't run into the next one: a selected
+    note before it is shortened (never below MIN_NOTE), and a move is held back where that can't be done.
+    Notes that aren't selected don't change; overlaps that were there before aren't made longer. */
 export function humanize(notes: Note[], selected: Iterable<number>, random: () => number = Math.random): Edited | null {
   const picked = chosen(notes, selected);
   if (!picked.length) return null;
+  const moves = new Set(picked);
   const either = () => random() * 2 - 1;
-  return {
-    notes: replaced(notes, new Map(picked.map((i) => [i, {
-      ...notes[i],
-      start: Math.max(0, notes[i].start + either() / 40),
-      velocity: Math.max(1, Math.min(127, Math.round(notes[i].velocity + either() * 10))),
-    }]))),
-    select: picked,
-  };
+  const endOf = (n: Note) => n.start + n.length;
+  // The nearest note of the same pitch on each side, by where the notes start now.
+  const rows = new Map<number, number[]>();
+  notes.forEach((n, j) => {
+    const row = rows.get(n.pitch);
+    if (row) row.push(j);
+    else rows.set(n.pitch, [j]);
+  });
+  const before = new Map<number, number>(), after = new Map<number, number>();
+  for (const row of rows.values()) {
+    row.sort((a, b) => notes[a].start - notes[b].start || a - b);
+    for (let k = 1; k < row.length; k++) {
+      before.set(row[k], row[k - 1]);
+      after.set(row[k - 1], row[k]);
+    }
+  }
+  // Two moving neighbours each go at most half the way, leaving MIN_NOTE between their starts.
+  const halfWay = (a: Note, b: Note) => Math.max(0, (b.start - a.start - MIN_NOTE) / 2);
+  const changes = new Map<number, Note>();
+  for (const i of picked) {
+    const n = notes[i], b = before.get(i), a = after.get(i);
+    let earliest = 0, latest = Infinity;
+    if (b !== undefined) {
+      if (endOf(notes[b]) > n.start + EPSILON) earliest = n.start; // they overlap already: not further
+      else earliest = moves.has(b) ? n.start - halfWay(notes[b], n) : endOf(notes[b]);
+    }
+    if (a !== undefined) {
+      if (endOf(n) > notes[a].start + EPSILON) latest = n.start;
+      else latest = moves.has(a) ? n.start + halfWay(n, notes[a]) : Math.max(n.start, notes[a].start - MIN_NOTE);
+    }
+    const start = Math.min(latest, Math.max(earliest, 0, n.start + either() / 40));
+    changes.set(i, { ...n, start, velocity: Math.max(1, Math.min(127, Math.round(n.velocity + either() * 10))) });
+  }
+  // A moved note that now runs into the next note of its pitch ends where that one starts.
+  for (const i of picked) {
+    const a = after.get(i);
+    if (a === undefined || endOf(notes[i]) > notes[a].start + EPSILON) continue;
+    const moved = changes.get(i)!, next = (changes.get(a) ?? notes[a]).start;
+    if (endOf(moved) > next) changes.set(i, { ...moved, length: next - moved.start });
+  }
+  return { notes: replaced(notes, changes), select: picked };
 }

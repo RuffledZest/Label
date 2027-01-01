@@ -172,6 +172,8 @@ In the piano roll's bar (double-click a MIDI clip):
 - **Make Chords** builds the chord chosen in the bar on each note, and **Strum Chords** starts a
   chord's notes one after another, lowest first.
 - **Humanize** shifts timing and loudness a little, as if played by hand. Choose it again for more.
+  Notes of the same pitch stay in their order and don't run into each other: a selected note that would
+  is shortened, and notes that aren't selected stay as they are.
 - **Reverse Order**, **Join Notes**, **Louder** and **Quieter** do what they say.
 
 Each is one undo step. A choice that would change nothing is greyed out.
