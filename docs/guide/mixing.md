@@ -53,8 +53,9 @@ Gate, De-esser, Saturation, Filter and Pitch Shift.
   **Ping-pong** sends them left and right in turn; **Low cut** and **High cut** make each echo softer.
 - **Filter**: low-pass, high-pass, band-pass or notch, 12 or 24 dB. Drag on its picture for the cutoff
   and the resonance.
-- **Chorus** and **Phaser**: Rate, Depth, Feedback and Mix, plus Delay (Chorus) or Centre
-  (Phaser). The Chorus moves both channels together, so it thickens a sound but doesn't widen it.
+- **Chorus** and **Phaser**: Rate, Depth, Feedback and Mix, plus Delay and Width (Chorus) or Centre
+  (Phaser). **Width** lets the Chorus's left and right move apart, which makes a mono sound wide; at 0% they move
+  together, and it only thickens. Songs made before Width have it at 0%, so they sound as they did.
 - **Gate**: Threshold, Attack, Hold, Release and Range. Both channels open and close together.
 - **De-esser**: Frequency, Threshold and Range. It turns down a band around Frequency when that
   band gets loud, and never boosts anything.

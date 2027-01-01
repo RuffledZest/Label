@@ -137,6 +137,8 @@ TEST_CASE ("chorus and phaser: they change the sound, Mix 0 leaves it, renders r
         s.set ("mix", 1.0f);
         s.set ("depth", 1.0f);
         s.set ("feedback", 0.5f);
+        if (juce::String (type) == "chorus")
+            s.set ("width", 0.0f); // as it sounded before it had one: the golden file is from then
         const auto wet = s.render();
         const auto change = sameness (plain, wet);
         MESSAGE (juce::String (type) << ": wet vs dry " << change << " dB");
@@ -182,6 +184,46 @@ namespace
         }
         return juce::Decibels::gainToDecibels (std::sqrt (s1 * s1 + s2 * s2 - coefficient * s1 * s2) / juce::jmax (1, b - a), -150.0);
     }
+}
+
+TEST_CASE ("chorus: Width makes a mono sound wide, and 0 leaves both sides the same")
+{
+    // The sides' difference, in dB under their sum.
+    const auto apart = [] (const juce::AudioBuffer<float>& a)
+    {
+        double sum = 0, difference = 0;
+        for (int i = 0; i < a.getNumSamples(); ++i)
+        {
+            const auto l = (double) a.getSample (0, i), r = (double) a.getSample (1, i);
+            sum += (l + r) * (l + r);
+            difference += (l - r) * (l - r);
+        }
+        return 10.0 * std::log10 (std::max (difference, 1e-30) / sum);
+    };
+
+    EffectSong s ("chorus");
+    CHECK (s.effect->getAutomatableParameterByID ("width")->getCurrentValue() == doctest::Approx (0.5f)); // a new one
+    const auto half = apart (s.render());
+    s.set ("width", 1.0f);
+    const auto full = apart (s.render());
+    s.set ("width", 0.0f);
+    const auto none = apart (s.render());
+
+    MESSAGE ("sides' difference: Width 0 " << none << " dB, 50% " << half << " dB, 100% " << full << " dB");
+    CHECK (none < -100.0);
+    CHECK (half > -20.0);
+    CHECK (full > half);
+}
+
+TEST_CASE ("chorus: one from a song made before Width keeps its sides together")
+{
+    auto song = Project::createUntitled (engine());
+    auto plugin = effects::create (song->getEdit(), "chorus");
+    REQUIRE (plugin != nullptr);
+    auto old = plugin->state.createCopy();
+    old.removeProperty ("width", nullptr);
+    plugin->restorePluginStateFromValueTree (old);
+    CHECK (plugin->getAutomatableParameterByID ("width")->getCurrentValue() == 0.0f);
 }
 
 TEST_CASE ("gate: lets loud passages through, shuts the quiet one between them")

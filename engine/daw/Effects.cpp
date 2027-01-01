@@ -43,7 +43,7 @@ namespace
             // cuts highs. Songs that have those keep them.
             { { "delay", "Delay" }, DelayEffect::xmlTypeName, {} },
             // Label's own (dsp/Modulation): Tracktion's keep their settings outside automatable parameters.
-            { { "chorus", "Chorus" }, ChorusEffect::xmlTypeName, {} },
+            { { "chorus", "Chorus" }, ChorusEffect::xmlTypeName, { { "width", 0.5f } } },
             { { "phaser", "Phaser" }, PhaserEffect::xmlTypeName, {} },
             // Label's own DSP (dsp/Dynamics).
             { { "gate", "Gate" }, GateEffect::xmlTypeName, {} },
