@@ -222,9 +222,9 @@ SaturationEffect::SaturationEffect (te::PluginCreationInfo info)
           { "drive", "Drive", { 0.0f, 24.0f }, 6.0f, db },
           { "output", "Output", { -24.0f, 6.0f }, 0.0f, db },
       }),
-      // 2x, with whole-sample latency (so the engine lines the track up exactly). Made here, so the
-      // latency is known before the first block; its buffers are made in prepareProcessor.
-      oversampling (std::make_unique<juce::dsp::Oversampling<float>> (2, 1, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true))
+      // 4x (two doublings), with whole-sample latency (so the engine lines the track up exactly). Made here,
+      // so the latency is known before the first block; its buffers are made in prepareProcessor.
+      oversampling (std::make_unique<juce::dsp::Oversampling<float>> (2, 2, juce::dsp::Oversampling<float>::filterHalfBandFIREquiripple, true, true))
 {
 }
 
@@ -242,15 +242,35 @@ void SaturationEffect::prepareProcessor (const juce::dsp::ProcessSpec& spec)
 {
     sampleRate = spec.sampleRate;
     oversampling->initProcessing (spec.maximumBlockSize);
-    drive.reset (spec.sampleRate * 2.0, 0.02); // stepped at the oversampled rate
-    output.reset (spec.sampleRate * 2.0, 0.02);
+    const auto rate = spec.sampleRate * (double) oversampling->getOversamplingFactor(); // stepped at the oversampled rate
+    drive.reset (rate, 0.02);
+    output.reset (rate, 0.02);
 }
 
 void SaturationEffect::resetProcessor()
 {
     oversampling->reset();
+    last = {};
     drive.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (valueOf (0)));
     output.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (valueOf (1)));
+}
+
+namespace
+{
+    /** ln (2 cosh (u)), without overflowing: what tanh is the slope of. */
+    double lnCosh (double u)
+    {
+        const auto a = std::abs (u);
+        return a + std::log1p (std::exp (-2.0 * a));
+    }
+
+    /** tanh's mean over the way from one sample to the next. The way between them holds the high
+        harmonics that would fold back; taking the mean takes most of them out. */
+    double meanTanh (double from, double to)
+    {
+        const auto way = to - from;
+        return std::abs (way) < 1.0e-5 ? std::tanh (0.5 * (from + to)) : (lnCosh (to) - lnCosh (from)) / way;
+    }
 }
 
 void SaturationEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
@@ -262,17 +282,19 @@ void SaturationEffect::process (juce::dsp::ProcessContextReplacing<float>& conte
 
     // tanh(k x) / k: quiet sound passes at its level (tanh is straight near 0), loud sound is
     // rounded off, more so the higher the Drive (k).
-    const auto channels = up.getNumChannels();
+    const auto channels = juce::jmin (up.getNumChannels(), last.size());
 
     for (size_t i = 0; i < up.getNumSamples(); ++i)
     {
-        const auto k = drive.getNextValue();
+        const auto k = (double) drive.getNextValue();
         const auto scale = output.getNextValue() / k;
 
         for (size_t ch = 0; ch < channels; ++ch)
         {
             auto* data = up.getChannelPointer (ch);
-            data[i] = std::tanh (k * data[i]) * scale;
+            const auto now = (double) data[i];
+            data[i] = (float) (meanTanh (k * last[ch], k * now) * scale);
+            last[ch] = now;
         }
     }
 

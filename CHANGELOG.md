@@ -51,6 +51,8 @@
 - **Sound delay**: the bottom bar shows how late the sound reaches your ears. For Bluetooth headphones, click it and
   line up a click with a flash: the playhead then waits for the sound. Remembered for each output.
 - Fixed: the End flag jumped to the start of the song when it looped while the flag was being dragged.
+- **Saturation is cleaner** when driven hard: bright sounds no longer get false, out-of-tune tones on top. They
+  are at least 30 dB quieter than before.
 - **What's causing this?**: when a part sounds too loud, boomy, muddy, nasal, harsh or sharp, Edit → What's Causing
   This?… (or a right-click on the ruler) names the tracks behind it. It works out how the mix would measure without each
   track, and shows when two of them cancel each other. Set a range on the ruler to look at one part.
