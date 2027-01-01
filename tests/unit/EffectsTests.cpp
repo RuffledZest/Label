@@ -7,6 +7,8 @@
 #include "daw/Sends.h"
 #include "dsp/Spectrum.h"
 
+#include <tracktion_engine/testing/tracktion_EnginePlayer.h>
+
 using namespace label;
 using namespace label::test;
 
@@ -86,6 +88,60 @@ TEST_CASE ("the limiter reports its look-ahead as latency, so tracks stay in tim
     auto limiter = effects::create (song->getEdit(), "limiter");
     REQUIRE (limiter != nullptr);
     CHECK (limiter->getLatencySeconds() == doctest::Approx (0.0015));
+}
+
+TEST_CASE ("an effect turned back on doesn't play the tail it had when it was turned off")
+{
+    te::test_utilities::EnginePlayer player (engine(), { .sampleRate = 44100.0, .blockSize = 512, .inputChannels = 0, .outputChannels = 2,
+                                                         .inputNames = {}, .outputNames = {} });
+    juce::String effect;
+    SUBCASE ("delay") { effect = "delay"; }
+    SUBCASE ("reverb") { effect = "reverb"; }
+    CAPTURE (effect);
+
+    auto song = Project::createUntitled (engine());
+    auto& edit = song->getEdit();
+    auto track = edit.insertNewAudioTrack (te::TrackInsertPoint::getEndOfTracks (edit), nullptr);
+    REQUIRE (track != nullptr);
+    instruments::setKind (*track, "instrument");
+    instruments::appendUserPlugin (*track, instruments::create (edit, "organ"));
+    auto plugin = effects::create (edit, effect);
+    REQUIRE (plugin != nullptr);
+    instruments::appendUserPlugin (*track, plugin);
+
+    // One chord that stops at 1.5 s, then nothing.
+    auto clip = track->insertMIDIClip ("Chord", { tracktion::TimePosition(), tracktion::TimePosition::fromSeconds (30.0) }, nullptr);
+    REQUIRE (clip != nullptr);
+    for (const auto pitch : { 60, 64, 67 })
+        clip->getSequence().addNote (pitch, tracktion::BeatPosition(), tracktion::BeatDuration::fromBeats (3.0), 110, 0, nullptr);
+
+    auto& transport = edit.getTransport();
+    transport.ensureContextAllocated();
+    edit.dispatchPendingUpdatesSynchronously();
+
+    const auto position = [&] { auto* c = transport.getCurrentPlaybackContext(); return c != nullptr ? c->getPosition().inSeconds() : 0.0; };
+    const auto loudest = [&] (double seconds)
+    {
+        float peak = 0.0f;
+        for (int i = 0; i < (int) (seconds * 86); ++i)
+        {
+            const auto out = player.process (512);
+            peak = juce::jmax (peak, out.getMagnitude (0, out.getNumSamples()));
+            if (i % 8 == 0)
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (2);
+        }
+        return peak;
+    };
+
+    // The device the player brought in can stop the song a moment after it starts: play it again.
+    REQUIRE (waitFor ([&] { if (! transport.isPlaying()) transport.play (false); player.process (512); return position() > 1.0; }, 30000));
+    REQUIRE (position() < 1.4);
+    plugin->setEnabled (false);
+    loudest (3.0);
+    CHECK (loudest (0.5) < 1.0e-3f);
+
+    plugin->setEnabled (true);
+    CHECK (loudest (1.5) < 1.0e-3f);
 }
 
 TEST_CASE ("master and track effects, with their settings, survive save and reopen")

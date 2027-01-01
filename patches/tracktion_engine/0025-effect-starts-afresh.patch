@@ -1,0 +1,37 @@
+An effect switched on again starts afresh.
+
+A disabled plugin isn't processed, so it keeps what it held when it was switched off: a reverb's tail, a
+delay's echoes, a synth's notes. Switched on again, maybe minutes later in another part of the song, it
+played those on. The PluginNode now notes that it left the plugin out and resets it before its next block.
+Plugins with a delay of their own are processed while disabled and need none of this. External plugins are
+left as they were: resetting one may deactivate it, which isn't for the audio thread.
+
+--- a/modules/tracktion_engine/playback/graph/tracktion_PluginNode.cpp
++++ b/modules/tracktion_engine/playback/graph/tracktion_PluginNode.cpp
+@@ -200,6 +200,14 @@
+     bool shouldProcessPlugin = canProcessBypassed || plugin->isEnabled();
+     bool isAllNotesOff = inputBuffers.midi.isAllNotesOff || playHeadState.didPlayheadJump();
+ 
++    // A plugin that is switched off keeps what it held at that moment (a reverb's tail, a delay's
++    // echoes, a synth's notes). Switched on again, it starts afresh instead of playing that on.
++    // Not an external one: a VST3's reset may deactivate it, which the audio thread mustn't do.
++    if (! shouldProcessPlugin)
++        plugin->heldWhileDisabled = true;
++    else if (plugin->heldWhileDisabled.exchange (false) && dynamic_cast<ExternalPlugin*> (plugin.get()) == nullptr)
++        plugin->reset();
++
+     if (trackMuteState != nullptr)
+     {
+         if (! trackMuteState->shouldTrackContentsBeProcessed())
+--- a/modules/tracktion_engine/plugins/tracktion_Plugin.h
++++ b/modules/tracktion_engine/plugins/tracktion_Plugin.h
+@@ -609,6 +609,9 @@
+     /** @internal */
+     bool isInitialising() const             { return isInitialisingFlag; }
+ 
++    /** @internal Set by the PluginNode while it leaves this plugin out because it is disabled. */
++    std::atomic<bool> heldWhileDisabled { false };
++
+ protected:
+     //==============================================================================
+     // Persistent state (backed by the ValueTree)
