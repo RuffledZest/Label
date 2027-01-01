@@ -13,8 +13,6 @@
   has them under Lyrics in the Vocal Editor. Type one syllable per note, with spaces between, or Chinese characters.
 - **The assistant works with your own plugins**: it can find the VST3, CLAP and Audio Unit plugins you have, add them,
   read their controls and set them to what they should read ("threshold to -18 dB"), each as one undo step.
-- Fixed: a UTAU voicebank with a recording missing sang silence there without a word. The track now says how many sounds are
-  silent and which files they need, and a click shows the notes.
 - **Rest Now**, in a track's right-click menu, has it play a recording of itself at once to save processor time, with
   no waiting. Click the moon by its name to have it play live again.
 - **Freeze** and **Bounce in Place** say so before they start when there isn't enough room on the disk, and how much they need.
@@ -24,6 +22,8 @@
   touched, and Settings → Audio switches it off.
 - Fixed: Label's window flashed white as it closed. While it starts it now shows Label's mark, not an empty
   window.
+- Fixed: a UTAU voicebank with a recording missing sang silence there without a word. The track now says how many sounds are
+  silent and which files they need, and a click shows the notes.
 - **Japanese instruments**: koto, shamisen, biwa, shakuhachi, shinobue and taiko drums, in the browser and in
   Change Sound. The flutes play joined notes in one breath, and their Breath knob goes from none at all to very
   airy. The strings have Buzz and Ring.
