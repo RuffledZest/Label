@@ -9,15 +9,16 @@ namespace label
 
 namespace te = tracktion::engine;
 
-/** Label's Chorus and Phaser (mixing step 6): JUCE's dsp::Chorus and dsp::Phaser with five
-    automatable parameters each, so Label's effect editor, automation lanes, presets and A/B all
-    work with them. (Tracktion's own chorus and phaser keep their settings outside automatable
+/** Label's Chorus and Phaser (mixing step 6), with automatable parameters, so Label's effect editor,
+    automation lanes, presets and A/B all work with them. The Phaser is JUCE's dsp::Phaser. The Chorus
+    was JUCE's dsp::Chorus, which moves both channels together; it works the same way, and can move
+    them apart. (Tracktion's own chorus and phaser keep their settings outside automatable
     parameters, so Label didn't offer them.)
 
     Plain terms:
     - a chorus plays the sound again a few milliseconds late, the delay gently wobbling, mixed
-      with the original: it thickens it (as several players would). Both channels wobble
-      together, so it doesn't widen a mono sound;
+      with the original: it thickens it (as several players would). With Width the right
+      channel's wobble runs behind the left's (half a turn at 100%), which widens the sound;
     - a phaser sweeps notches up and down the spectrum: the "whooshing" of a jet or a swirling
       guitar.
     Rate is how fast the wobble or sweep goes; Depth how far; Feedback feeds some of the result
@@ -92,10 +93,18 @@ public:
     juce::String getPluginType() override  { return xmlTypeName; }
 
 private:
-    juce::dsp::Chorus<float> chorus;
-    /** JUCE's chorus jumps to a new delay at once (a click when Delay is automated): it glides
-        here instead, set every 32 samples. */
-    juce::SmoothedValue<float> delayMs;
+    /** How far the wobble moves the delay, either way, at full Depth. */
+    static constexpr float maxWobbleMs = 10.0f;
+
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> delay;
+    juce::dsp::DryWetMixer<float> dryWet;
+    juce::dsp::Phase<float> phase;
+    /** They glide to new values, so turning a knob or automating it doesn't click. Width in half turns. */
+    juce::SmoothedValue<float> rate, depth, width, delayMs;
+    std::array<juce::SmoothedValue<float>, maxChannels> feedback;
+    std::array<float, maxChannels> fedBack {};
+    juce::AudioBuffer<float> delays;            // each channel's delay in samples, per sample of a block
+    double sampleRate = 44100.0;
     void prepareProcessor (const juce::dsp::ProcessSpec& spec) override;
     void applyParameters() override;
     void resetProcessor() override;

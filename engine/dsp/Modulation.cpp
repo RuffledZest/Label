@@ -98,6 +98,8 @@ ChorusEffect::ChorusEffect (te::PluginCreationInfo info)
           { "delay", "Delay", { 1.0f, 30.0f, 0.0f, 0.5f }, 7.0f, ms },
           { "feedback", "Feedback", { -0.95f, 0.95f }, 0.0f, signedPercent },
           { "mix", "Mix", { 0.0f, 1.0f }, 0.5f, percent },
+          // 0: as songs made before it sound. New ones start wider (daw/Effects).
+          { "width", "Width", { 0.0f, 1.0f }, 0.0f, percent },
       })
 {
 }
@@ -109,39 +111,83 @@ ChorusEffect::~ChorusEffect()
 
 void ChorusEffect::prepareProcessor (const juce::dsp::ProcessSpec& spec)
 {
-    chorus.prepare (spec);
-    delayMs.reset (spec.sampleRate, 0.05);
+    sampleRate = spec.sampleRate;
+    const auto longestMs = getAutomatableParameters()[2]->getValueRange().getEnd() + maxWobbleMs;
+    delay = juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::Linear> ((int) std::ceil (longestMs * sampleRate / 1000.0) + 1);
+    delay.prepare (spec);
+    dryWet.setMixingRule (juce::dsp::DryWetMixingRule::linear);
+    dryWet.prepare (spec);
+    delays.setSize (maxChannels, (int) spec.maximumBlockSize);
 }
 
 void ChorusEffect::applyParameters()
 {
-    chorus.setRate (valueOf (0));
-    chorus.setDepth (valueOf (1));
+    rate.setTargetValue (valueOf (0));
+    depth.setTargetValue (valueOf (1));
     delayMs.setTargetValue (valueOf (2));
-    chorus.setFeedback (valueOf (3));
-    chorus.setMix (valueOf (4));
+    for (auto& f : feedback)
+        f.setTargetValue (valueOf (3));
+    dryWet.setWetMixProportion (valueOf (4));
+    width.setTargetValue (valueOf (5));
 }
 
 void ChorusEffect::resetProcessor()
 {
+    for (auto* v : { &rate, &depth, &width, &delayMs, &feedback[0], &feedback[1] })
+        v->reset (sampleRate, 0.05);
+
+    rate.setCurrentAndTargetValue (valueOf (0));
+    depth.setCurrentAndTargetValue (valueOf (1));
     delayMs.setCurrentAndTargetValue (valueOf (2));
-    chorus.setCentreDelay (delayMs.getCurrentValue());
-    chorus.reset();
+    for (auto& f : feedback)
+        f.setCurrentAndTargetValue (valueOf (3));
+    width.setCurrentAndTargetValue (valueOf (5));
+
+    fedBack.fill (0.0f);
+    phase.reset();
+    delay.reset();
+    dryWet.reset();
 }
 
 void ChorusEffect::process (juce::dsp::ProcessContextReplacing<float>& context)
 {
     auto& block = context.getOutputBlock();
-    constexpr size_t step = 32;
+    const auto samples = (int) block.getNumSamples();
+    auto* left = delays.getWritePointer (0);
+    auto* right = delays.getWritePointer (1);
+    constexpr auto pi = juce::MathConstants<float>::pi;
+    const auto turn = 2.0f * pi / (float) sampleRate;
+    const auto samplesPerMs = (float) (sampleRate / 1000.0);
 
-    for (size_t at = 0; at < block.getNumSamples(); at += step)
+    for (int i = 0; i < samples; ++i)
     {
-        const auto n = juce::jmin (step, block.getNumSamples() - at);
-        chorus.setCentreDelay (delayMs.skip ((int) n));
-        auto part = block.getSubBlock (at, n);
-        juce::dsp::ProcessContextReplacing<float> partContext (part);
-        chorus.process (partContext);
+        const auto at = phase.advance (turn * rate.getNextValue()) - pi;
+        const auto wobble = maxWobbleMs * depth.getNextValue();
+        const auto centre = delayMs.getNextValue();
+        const auto apart = width.getNextValue();
+
+        left[i] = juce::jmax (1.0f, centre + wobble * std::sin (at)) * samplesPerMs;
+        right[i] = apart > 0.0f ? juce::jmax (1.0f, centre + wobble * std::sin (at - apart * pi)) * samplesPerMs : left[i];
     }
+
+    dryWet.pushDrySamples (context.getInputBlock());
+
+    for (int ch = 0; ch < maxChannels; ++ch)
+    {
+        auto* sound = block.getChannelPointer ((size_t) ch);
+        const auto* late = delays.getReadPointer (ch);
+        auto& last = fedBack[(size_t) ch];
+
+        for (int i = 0; i < samples; ++i)
+        {
+            delay.pushSample (ch, sound[i] - last);
+            delay.setDelay (late[i]);
+            sound[i] = delay.popSample (ch);
+            last = sound[i] * feedback[(size_t) ch].getNextValue();
+        }
+    }
+
+    dryWet.mixWetSamples (block);
 }
 
 //==============================================================================

@@ -46,6 +46,7 @@ export const KNOBS: Record<string, KnobSpec[]> = {
     knob("depth", "Depth", share, 0.3),
     knob("delay", "Delay", ms, 7),
     knob("feedback", "Feedback", signedShare, 0),
+    knob("width", "Width", share, 0.5),
     knob("mix", "Mix", share, 0.5),
   ],
   labelPhaser: [
