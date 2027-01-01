@@ -177,10 +177,14 @@ public:
     /** A list of them as the UI gets it: flat [start, end, failed (0 or 1), ...]. */
     static juce::Array<juce::var> toVar (const std::vector<Silence>&);
 
+    /** Recordings that can't be used, as the UI gets them: [{ lyric, file (its path) }, ...]. */
+    static juce::Array<juce::var> toVar (const std::vector<UnplayableSound>&);
+
     struct Status
     {
         int phrases = 0, rendered = 0;
         juce::StringArray missing;     // lyrics the voicebank has no sound for
+        std::vector<UnplayableSound> unplayable;    // recordings of the voicebank that can't be used (silent)
         juce::String problem;          // why a phrase couldn't be sung (it stays silent; retried after a while)
         std::vector<Silence> silent;   // in song order; a phrase whose draft plays isn't one
         int generation = 0;            // changes whenever the rendered audio does (see getView)
@@ -252,6 +256,7 @@ private:
         double offset = 0;  // audio start relative to the phrase's first note
         juce::AudioBuffer<float> audio;
         juce::StringArray missing;
+        std::vector<UnplayableSound> unplayable;
         juce::String error;                         // why it couldn't be sung (then no audio)
         RenderQuality quality = RenderQuality::full;
         double failedAt = 0;                        // juce::Time::getMillisecondCounterHiRes() of that failure

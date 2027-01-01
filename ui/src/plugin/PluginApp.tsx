@@ -74,6 +74,7 @@ export function PluginApp() {
           rendered: state.rendered,
           silent: state.silent,
           missing: state.missing,
+          unplayable: state.unplayable,
           expression: state.expression,
           language: state.language,
           view: state.view,

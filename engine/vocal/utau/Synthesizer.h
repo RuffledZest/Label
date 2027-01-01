@@ -108,6 +108,16 @@ struct SungPhoneme
     int word = -1;
 };
 
+/** A sound the voicebank lists whose recording can't be used: it isn't there, doesn't open, or ends
+    before the part its oto.ini line gives. It is sung as silence. */
+struct UnplayableSound
+{
+    juce::String lyric;
+    juce::String file;          // the recording's full path
+    bool absent = false;        // no such file (putting it back helps: TrackRenderer::setScore)
+    bool operator== (const UnplayableSound&) const = default;
+};
+
 /** A rendered phrase: mono audio at voiceSampleRate, whose first sample plays at `start`
     (seconds on the timeline; it begins a little before the first note, by the first
     sound's preutterance). */
@@ -122,6 +132,8 @@ struct RenderedPhrase
         curves are drawn relative to; pitch is what is sung (with vibrato and the
         drawn pitch curve). */
     std::vector<float> basePitch, pitch;
+
+    std::vector<UnplayableSound> unplayable;    // each lyric and recording once
 };
 
 /** The automatic pitch line at time t (MIDI note number, fractional): each note's pitch

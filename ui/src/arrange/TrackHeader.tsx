@@ -18,7 +18,7 @@ import { keysFor } from "../keys/keymap";
 import { currentKeyOverrides } from "../keys/useKeyBindings";
 import { useMidiControl } from "../mixer/midiControl";
 import { TrackVoiceButton } from "../vocal/TrackVoiceButton";
-import { MissingLyrics, type FindNotes } from "../vocal/MissingLyrics";
+import { MissingLyrics, SilentSounds, type FindNotes } from "../vocal/MissingLyrics";
 import { VoicePicture } from "../vocal/VoicePicture";
 import { sungName } from "../vocal/voices";
 import { TRACK_COLOURS, neighbourMove, type Move } from "./trackOrder";
@@ -489,6 +489,7 @@ export function VoiceRow({ track, onNotice, find }: {
 
   const rendering = vocal.rendered < vocal.phrases;
   const missing = vocal.missing.length;
+  const whyMissing = t("No sound in this voicebank for: {lyrics}. Sung on its vowel instead.", { lyrics: vocal.missing.join(", ") });
 
   return (
     <div className="track-voice">
@@ -507,8 +508,11 @@ export function VoiceRow({ track, onNotice, find }: {
           {t("Rendering {done}/{all}", { done: vocal.rendered, all: vocal.phrases })}
         </span>
       )}
-      {!vocal.voice.error && !rendering && missing > 0 && (
-        <MissingLyrics missing={vocal.missing} find={find} why={t("No sound in this voicebank for: {lyrics}. Sung on its vowel instead.", { lyrics: vocal.missing.join(", ") })} />
+      {!vocal.voice.error && !rendering && vocal.unplayable.length > 0 && (
+        <SilentSounds unplayable={vocal.unplayable} missing={vocal.missing} whyMissing={whyMissing} find={find} />
+      )}
+      {!vocal.voice.error && !rendering && vocal.unplayable.length === 0 && missing > 0 && (
+        <MissingLyrics missing={vocal.missing} find={find} why={whyMissing} />
       )}
     </div>
   );

@@ -7812,6 +7812,7 @@ juce::var Session::describeVocal (te::AudioTrack& track)
                      { "rendered", status.rendered },
                      { "silent", vocal::TrackRenderer::toVar (status.silent) },
                      { "missing", missing },
+                     { "unplayable", vocal::TrackRenderer::toVar (status.unplayable) },
                      { "expression", vocal->getExpressionStrength() },
                      { "language", vocal->getLanguage() },
                      { "view", idOf (track) + "/" + juce::String (status.generation) },

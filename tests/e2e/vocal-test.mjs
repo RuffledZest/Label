@@ -168,6 +168,33 @@ await key("z", "KeyZ", 90, 2);
 await key("Escape", "Escape", 27);
 await key("Escape", "Escape", 27);
 
+// ---- A recording the voicebank lists but doesn't have -------------------------------------------
+const incomplete = path.join(scratch, "Incomplete Voice");
+fs.rmSync(incomplete, { recursive: true, force: true });
+fs.cpSync(voice, incomplete, { recursive: true });
+fs.renameSync(path.join(incomplete, "ら.wav"), path.join(incomplete, "ら.away"));
+const ofTrack = async () => vocalTrack(await state()).vocal;
+const headerStatus = () => app.evaluate(`document.querySelector('.track-header .track-voice-status')?.textContent ?? null`);
+await app.send({ type: "vocal.setVoice", trackId: track.id, path: incomplete });
+await app.send({ type: "clip.setLyrics", id: clipId, text: "ら", indices: [0] });
+check("a sound whose recording is missing is reported", await waitFor(async () => (await ofTrack()).unplayable.some((u) => u.lyric === "ら" && u.file.endsWith("ら.wav")), 30000), JSON.stringify((await ofTrack()).unplayable));
+check("the header says a sound is silent", await waitFor(async () => (await headerStatus()) === "1 sound silent"), await headerStatus());
+const silentTip = await app.evaluate(`document.querySelector('.track-header .track-voice-status')?.title ?? ""`);
+check("…and its tooltip names the recording", silentTip.includes("ら.wav"), silentTip);
+await shot(app, "vocal-silent-sound");
+await app.evaluate(`document.querySelector('.track-header button.track-voice-status').click()`);
+check("a click on it shows the notes", await waitFor(async () => (await selectedLyrics()).split(" ").every((l) => l === "ら") && (await selectedLyrics()) !== ""), await selectedLyrics());
+await key("Escape", "Escape", 27);
+await key("Escape", "Escape", 27);
+fs.renameSync(path.join(incomplete, "ら.away"), path.join(incomplete, "ら.wav"));
+await app.send({ type: "clip.setLyrics", id: clipId, text: "さ", indices: [0] });
+check("put back, it's sung after the next edit", await waitFor(async () => (await ofTrack()).unplayable.length === 0 && (await headerStatus()) === null, 30000), JSON.stringify((await ofTrack()).unplayable));
+await app.send({ type: "edit.undo" });
+await app.send({ type: "edit.undo" });
+await app.send({ type: "vocal.setVoice", trackId: track.id, path: voice });
+await waitFor(async () => { const v = await ofTrack(); return v.voice.path === voice && v.silent.length === 0 && v.rendered === v.phrases; }, 30000);
+fs.rmSync(incomplete, { recursive: true, force: true });
+
 // ---- What isn't sung yet is hatched ---------------------------------------------------------
 // Many phrases at once, all different, so some are still being sung when the clip first shows.
 const many = await app.send({ type: "clip.addMidi", trackId: vocalTrack(await state()).id, start: 60, length: 60 });
