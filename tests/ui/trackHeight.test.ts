@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { inkOn } from "../../ui/src/arrange/ink.ts";
 import { TRACK_HEIGHTS, trackRows } from "../../ui/src/arrange/layout.ts";
-import { isTrackSize, nextTrackSize } from "../../ui/src/arrange/trackHeight.ts";
+import { isTrackSize, nextTrackSize } from "../../ui/src/arrange/trackHeightSizes.ts";
 
 test("a size taller or lower stops at the ends", () => {
   assert.equal(nextTrackSize("small", 1), "medium");
