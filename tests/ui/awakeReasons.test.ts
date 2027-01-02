@@ -12,7 +12,8 @@ import { awakeWords } from "../../ui/src/transport/awake.ts";
 import { setLanguage } from "../../ui/src/i18n/i18n.ts";
 
 const repo = join(import.meta.dirname, "../..");
-const read = (path: string) => readFileSync(join(repo, path), "utf8");
+/** A file as text, with the line ends of every system read alike (a Windows checkout has CRLF). */
+const read = (path: string) => readFileSync(join(repo, path), "utf8").replace(/\r\n/g, "\n");
 
 /** The string literals a C++ function of Session returns (its body up to the next function). */
 function returned(source: string, name: string): string[] {
