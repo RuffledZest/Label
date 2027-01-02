@@ -198,6 +198,7 @@ void DrumSampler::initialise (const te::PluginInitialisationInfo& info)
         makeKit (info.sampleRate);
 
     player.prepare (info.sampleRate);
+    played.prepare (info.sampleRate, edit, PlayedLevel::Hears::both);
     gain.reset (info.sampleRate, 0.02);
     gain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (level->getCurrentValue(), quietestDb));
 }
@@ -271,6 +272,8 @@ void DrumSampler::applyToBuffer (const te::PluginRenderContext& fc)
         left[i] *= g;
         right[i] *= g;
     }
+
+    played.apply (fc);
 }
 
 } // namespace label

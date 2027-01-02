@@ -125,6 +125,9 @@
          older songs that pan anything keep it, so they sound the same.
          Optional since 19: a vocal track's "language" may be any its voice names ("zh"), not only
          "ja" and "en". Builds that know only those two sing it as Japanese.
+     20  Label's own instruments hear MIDI's Volume and Expression (dsp/PlayedLevel): "playedLevel",
+         absent = heard. "ignored" = not heard, what every song before 20 has: older songs with such
+         a lane on any clip keep it, so they sound the same.
 
     Adding an optional field with a sensible default does not need a version
     bump. Renaming, removing or changing the meaning of a field does: bump
@@ -135,7 +138,7 @@ namespace label::format
 
 namespace te = tracktion::engine;
 
-constexpr int currentVersion = 19;
+constexpr int currentVersion = 20;
 constexpr const char* formatName = "label-project";
 
 /** Serialises the edit into a project.json object. */
