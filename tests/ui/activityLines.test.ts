@@ -3,7 +3,7 @@
 // Run: node --test tests/ui
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { describeTool } from "../../ui/src/assistant/describeTool.ts";
+import { describeTool, readsOnly } from "../../ui/src/assistant/describeTool.ts";
 
 test("reading the song reads as looking, not changing", () => {
   assert.equal(describeTool("get_song", {}), "Looked at the song");
@@ -119,6 +119,23 @@ test("effects by their names in Label, and sends to a bus", () => {
   assert.equal(describeTool("set_output", { track_id: "2", bus_id: "9" }), "Made a track play into a bus");
   assert.equal(describeTool("set_output", { track_id: "2", bus_id: "master" }), "Made a track play into the master");
   assert.equal(describeTool("set_output", { track_id: "2" }), "Made a track play into a new bus");
+});
+
+test("measuring the song: the mix, each track, or what causes a problem", () => {
+  assert.equal(describeTool("measure_sound", {}), "Measured how the mix sounds");
+  assert.equal(describeTool("measure_sound", { what: "mix" }), "Measured how the mix sounds");
+  assert.equal(describeTool("measure_sound", { what: "tracks", track_ids: ["2", "3"] }), "Measured how loud each track is");
+  assert.equal(describeTool("measure_sound", { what: "causes" }), "Looked for the tracks behind a problem");
+  assert.equal(describeTool("measure_sound", { what: "something new" }), "Measured how the mix sounds");
+});
+
+test("the user's own plugins: looking reads only, choosing one names no plugin", () => {
+  assert.equal(describeTool("list_plugins", {}), "Looked at your plugins");
+  assert.ok(readsOnly("list_plugins"));
+  assert.equal(describeTool("set_sound", { track_id: "2", plugin_id: "VST3-x" }), "Changed a track's sound to one of your instruments");
+  assert.equal(describeTool("set_sound", { track_id: "2", plugin_id: "VST3-x", sound: "kit-boom" }), "Changed a track's sound to one of your instruments");
+  assert.equal(describeTool("add_effect", { track_id: "master", plugin_id: "CLAP-y" }), "Added one of your plugins");
+  assert.ok(!readsOnly("set_sound") && !readsOnly("add_effect") && !readsOnly("set_effect_param"));
 });
 
 test("transport", () => {
