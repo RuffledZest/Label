@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 /** Keeps Windows from slowing this program down while its window is hidden or it has none.
 
     Plain terms: Windows 11 runs programs it takes for background work on less power (EcoQoS) and
@@ -10,9 +12,11 @@
 namespace label::fullspeed
 {
 
-void ask();
+/** Whether Windows agreed (false where this does nothing). */
+bool ask();
 
-/** Whether this program runs that way (false where ask() does nothing). For the tests. */
-bool isOn();
+/** Whether this program runs that way, as Windows reports it. Nothing where it can't be read back:
+    an older Windows can take the request and still not report it. For the tests. */
+std::optional<bool> isOn();
 
 } // namespace label::fullspeed

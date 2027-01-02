@@ -60,6 +60,10 @@ try {
 
     $running.CloseMainWindow() | Out-Null
     if (-not $running.WaitForExit(20000)) { throw "$name didn't close." }
+
+    Step "Left alone, it connects to nothing (PRIVACY.md)"
+    pwsh -NoProfile -File "$PSScriptRoot\connections.ps1" -App "$app\$name.exe"
+    if ($LASTEXITCODE) { throw "$name connected to something by itself." }
 } finally {
     if ($running -and -not $running.HasExited) { $running.Kill($true) }
     Remove-Item Env:\WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS -ErrorAction SilentlyContinue

@@ -2,6 +2,8 @@
 
 ## Next release (not yet released)
 
+- **No connections of its own**: on Windows, the Edge component that draws Label's window contacted Microsoft
+  in the background. Label now gives it no network access. [PRIVACY.md](PRIVACY.md) says what can send data, and when.
 - **Your music is yours**: a page in the guide says it plainly. Release and sell what you make, Label's own sounds included.
   The demo song is free to use too.
 - Fixed: after switching back to Label from another program (Alt+Tab, the taskbar), Space and the other

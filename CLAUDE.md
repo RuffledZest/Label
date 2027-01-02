@@ -118,6 +118,7 @@ fits (a type, a lint, a test, a script) and move the rule here.
 | The shortcut sheet lists every key App.tsx handles | `tests/ui/shortcuts.test.ts` |
 | A concise `useEffect` only sets state, subscribes or returns a cleanup | `tests/ui/effects.test.ts` (#114) |
 | Every C++ test file is compiled into LabelTests | `tests/ui/unitTestList.test.ts` |
+| Label sends nothing by itself: a new network call is added on purpose, and to PRIVACY.md | `tests/ui/privacy.test.ts`; the built app is watched by `tools/package/connections.ps1` (Release workflow) |
 | Vocal renders don't change silently | golden audio in tests/golden (unit tests) |
 | Dependency patches still apply | the root CMakeLists stops naming the patch |
 | A dependency patch leaves the lines of earlier patches alone (else a second configure fails) | CI configures twice |
