@@ -74,5 +74,7 @@ plugin instead. Where the plugin is installed, the song opens as usual.
 
 - Plugins don't go into a song's ZIP: a note in it lists the ones the song needs (see
   [Arranging](arranging.md)).
+- A drum machine or sampler that sends sounds to its second output or later plays them all on its
+  track, through its one fader. There is no mixer strip for each output yet.
 - Label's own singing engine also comes as a plugin, **Label Vocal** (VST3/CLAP), for other music
   programs. It is described in [README.md](../../README.md).
