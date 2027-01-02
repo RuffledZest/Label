@@ -1949,8 +1949,14 @@ button.track-voice-status[data-warning="true"] {
   display: flex;
   align-items: center;
   gap: 2px;
+  line-height: 15px; /* no taller than its controls: it lies over the clip */
   opacity: 0;
+  pointer-events: none; /* between them, a press is the clip's */
   transition: opacity 120ms ease-out;
+}
+
+.clip-tools > * {
+  pointer-events: auto;
 }
 
 .clip:hover .clip-tools,
