@@ -73,6 +73,8 @@ choose, and takes the mixer's place while it's open.
 - Drag a card's title to reorder (Alt: copy), or press **Alt+←** or **Alt+→** on it. The instrument stays
   first.
 - Click a title to fold its card; the dot bypasses the effect.
+- A built-in effect turned back on starts afresh: a Reverb or Delay doesn't play the rest of the tail
+  it had when you turned it off. VST3 and CLAP plugins keep what they held.
 - **+ Effect** adds one at the end, and so does dragging one in from the browser (B).
 
 ## Sidechain: let another track drive an effect
