@@ -151,7 +151,13 @@ over a typed message bridge. [docs/architecture.md](docs/architecture.md) has th
 See [CONTRIBUTING.md](CONTRIBUTING.md). Mac users: [docs/mac-guide.md](docs/mac-guide.md) is the
 best place to start.
 
+## Your music is yours
+
+Release and sell what you make with Label, its built-in sounds included, with no payment and no credit. The demo
+song is free to use too (CC0). Voices, plugins and samples you add have their own terms, and what you make and
+publish is your own responsibility. More in [the guide](docs/guide/your-music.md).
+
 ## Licence
 
-AGPLv3. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md) for every dependency and its
+Label itself: AGPLv3. See [LICENSE](LICENSE) and [THIRD_PARTY.md](THIRD_PARTY.md) for every dependency and its
 licence.
