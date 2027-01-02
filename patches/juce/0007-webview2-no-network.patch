@@ -1,0 +1,19 @@
+diff --git a/modules/juce_gui_extra/native/juce_WebBrowserComponent_windows.cpp b/modules/juce_gui_extra/native/juce_WebBrowserComponent_windows.cpp
+--- a/modules/juce_gui_extra/native/juce_WebBrowserComponent_windows.cpp
++++ b/modules/juce_gui_extra/native/juce_WebBrowserComponent_windows.cpp
+@@ -681,6 +681,15 @@
+             return {};
+ 
+         auto webViewOptions = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
++
++        // Label: the WebView only shows pages the app gives it, so it gets no network. Left alone, Edge's
++        // background services contact Microsoft. Names and addresses alike lead nowhere, except this
++        // computer's own (a dev server).
++        webViewOptions->put_AdditionalBrowserArguments (L"--host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1\""
++                                                        L" --disable-background-networking --disable-component-update"
++                                                        L" --disable-domain-reliability --no-pings");
++        // Its crash reports stay in the user data folder instead of going to Microsoft.
++        webViewOptions->put_IsCustomCrashReportingEnabled (TRUE);
+ 
+         const auto userDataFolder = options.getWinWebView2BackendOptions().getUserDataFolder().getFullPathName();
+ 

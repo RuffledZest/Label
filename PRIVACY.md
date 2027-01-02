@@ -1,7 +1,7 @@
 # Privacy
 
 Short version: **Label itself collects nothing and sends nothing.** No account, no analytics, no
-update checks. The parts below that can send data are Microsoft's (on Windows) or ones you turn on.
+update checks, and no data to sell. What can send data is listed below.
 
 ## What Label keeps, on your computer only
 
@@ -32,15 +32,13 @@ update checks. The parts below that can send data are Microsoft's (on Windows) o
 - **LabelMCP**, if you allow outside agents: it talks to an agent on your own computer (Claude Code,
   Codex...) through a local pipe, not the network. What that agent sends to its AI provider is up to
   the agent.
-- **Microsoft WebView2 (Windows).** Label's window is drawn by WebView2, Microsoft's Edge engine,
-  which Label uses with Microsoft's default settings:
-  - it sends Microsoft the "required diagnostic data" it needs for performance and reliability, and
-    optional diagnostic data if you allow it in Windows (Settings > Privacy & security > Diagnostics
-    & feedback);
-  - it sends crash reports from its own processes to Microsoft;
-  - it includes **Microsoft Defender SmartScreen**, which collects and sends your information to
-    Microsoft. See the [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement)
-    and [Microsoft Edge's privacy page](https://learn.microsoft.com/en-us/microsoft-edge/privacy-whitepaper/).
+- **Microsoft WebView2 (Windows).** Label's window is drawn by WebView2, Microsoft's Edge engine. By itself
+  Edge contacts Microsoft in the background. Label's window only shows Label's own pages, so Label starts
+  it with no network access and keeps its crash reports on your computer. Each Windows release is checked:
+  the installed Label is started and watched, and the release fails if it or anything it starts opens a
+  connection. You can check it yourself with `tools/package/connections.ps1`.
+  Windows and WebView2 themselves are Microsoft's, and update and report as your Windows settings say
+  (Settings > Privacy & security > Diagnostics & feedback; [Microsoft Privacy Statement](https://privacy.microsoft.com/privacystatement)).
 - **ONNX Runtime** (runs DiffSinger voices, in the voice helper only). Microsoft's official build is
   used, with its telemetry switched off (`ORT_DISABLE_TELEMETRY=1` and its API call). Checked on
   Windows: the helper makes no network connections. Microsoft's Windows build still records a few
