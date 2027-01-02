@@ -105,6 +105,8 @@ Songs with folders need this version of Label to open.
   saved with the song.
 - **S** splits the selected clips at the playhead. With nothing selected it splits every clip there,
   on all tracks but frozen ones. It is one undo step either way.
+- A sustain pedal still down where a MIDI clip ends comes up there, so its notes don't ring on into the
+  next clip. The same goes for a split made while the pedal is down, a loop, a jump and stopping the song.
 - **Shift+S** solos the track whose header you clicked last, **Shift+M** mutes it.
 - **←** and **→** nudge the selected clips a grid step (Alt: 10 ms).
 - **Ctrl+Alt+drag** a clip (not a take folder) to slide its content inside it without moving the
