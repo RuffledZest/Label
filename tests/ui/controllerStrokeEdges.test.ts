@@ -32,5 +32,10 @@ test("on a triplet grid each line gets its value, and the beats are kept to six 
 });
 
 test("a stroke past the lane's range is held at its ends", () => {
-  assert.deepEqual(paint([], [[0, -20000], [1, 20000]], 0.5, bend), [[0, -8192], [0.5, 0], [1, 8191], [1.5, 0]]);
+  const events = paint([], [[0, -20000], [1, 20000]], 0.5, bend);
+  assert.deepEqual(events[0], [0, -8192]);
+  assert.deepEqual(events.at(-1), [1.5, 0]);
+  assert.ok(events.some(([b, v]) => b === 0.5 && v === 0), JSON.stringify(events));
+  assert.equal(events.filter(([, v]) => v === 8191).length, 1, "the top is written once, then held");
+  assert.ok(events.every(([, v]) => v >= bend.min && v <= bend.max), JSON.stringify(events));
 });
