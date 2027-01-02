@@ -18,7 +18,7 @@ namespace
     struct State { ULONG version = 1, controlled = 0, on = 0; };
 }
 
-void ask()
+bool ask()
 {
     // Controlled and off: Windows no longer decides by itself. Windows 10 knows only the first flag
     // and refuses the call if the second is there.
@@ -26,15 +26,19 @@ void ask()
     {
         State state { 1, flags, 0 };
         if (SetProcessInformation (GetCurrentProcess(), powerThrottling, &state, sizeof (state)))
-            return;
+            return true;
     }
+
+    return false;
 }
 
-bool isOn()
+std::optional<bool> isOn()
 {
     State state;
-    return GetProcessInformation (GetCurrentProcess(), powerThrottling, &state, sizeof (state))
-        && (state.controlled & executionSpeed) != 0 && (state.on & executionSpeed) == 0;
+    if (! GetProcessInformation (GetCurrentProcess(), powerThrottling, &state, sizeof (state)))
+        return {};
+
+    return (state.controlled & executionSpeed) != 0 && (state.on & executionSpeed) == 0;
 }
 
 } // namespace label::fullspeed
@@ -43,8 +47,8 @@ bool isOn()
 
 namespace label::fullspeed
 {
-void ask() {}
-bool isOn() { return false; }
+bool ask() { return false; }
+std::optional<bool> isOn() { return {}; }
 } // namespace label::fullspeed
 
 #endif
