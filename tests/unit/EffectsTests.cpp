@@ -422,6 +422,34 @@ namespace
     }
 }
 
+TEST_CASE ("the limiter still holds the gain down as a peak itself leaves, and lets go after it")
+{
+    auto song = Project::createUntitled (engine());
+    auto limiter = effects::create (song->getEdit(), "limiter");
+    REQUIRE (limiter != nullptr);
+    REQUIRE (effects::setParameter (*limiter, "ceiling", -6.0f));
+    REQUIRE (effects::setParameter (*limiter, "release", 10.0f));
+    limiter->baseClassInitialise ({ tracktion::TimePosition(), 48000.0, 480 });
+
+    // Left: one sample far over the ceiling. Right: a steady quiet level, which shows the gain at each
+    // sample (on the left, the clamp at the ceiling would hide a gain that is too high).
+    constexpr int peakAt = 200, lookahead = 72; // 1.5 ms
+    juce::AudioBuffer<float> buffer (2, 480);
+    te::MidiMessageArray midi;
+    buffer.clear();
+    juce::FloatVectorOperations::fill (buffer.getWritePointer (1), 0.1f, 480);
+    buffer.setSample (0, peakAt, 4.0f);
+    limiter->applyToBuffer ({ &buffer, 0, 480, &midi, 0.0, { tracktion::TimePosition(), tracktion::TimeDuration::fromSeconds (0.01) }, true, false, false, false });
+
+    const auto ceiling = juce::Decibels::decibelsToGain (-6.0f);
+    const auto gainAt = [&] (int i) { return buffer.getSample (1, i) / 0.1f; };
+    CHECK (std::abs (buffer.getSample (0, peakAt + lookahead)) == doctest::Approx (ceiling).epsilon (0.0001));
+    CHECK (gainAt (peakAt + lookahead) == doctest::Approx (ceiling / 4.0f).epsilon (0.0001));
+    CHECK (gainAt (peakAt + lookahead + 1) > gainAt (peakAt + lookahead) * 1.01f); // the very next sample recovers
+    CHECK (gainAt (peakAt - 1) == doctest::Approx (1.0f));
+    limiter->baseClassDeinitialise();
+}
+
 TEST_CASE ("the EQ is Label's own, saved as Tracktion's, and shows the spectrum of what leaves it")
 {
     auto song = Project::createUntitled (engine());
