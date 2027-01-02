@@ -10,7 +10,7 @@ type Props = {
   notes: Note[];
   pxPerBeat: number;
   width: number;
-  /** The piano roll's grid step (beats): a stroke puts one event on each line. */
+  /** The piano roll's grid step (beats): a stroke puts one event on each line (finer on Pitch bend). */
   grid: number;
   colour: string;
   scroller: React.RefObject<HTMLDivElement | null>;
@@ -21,7 +21,8 @@ const PAD = 6;
 
 /**
  * One controller lane under the piano roll (a CC or pitch bend), drawn with the pointer: a stroke
- * puts an event on each grid line it crosses, Alt-drag or right-drag erases. The lane scrolls with
+ * puts an event on each grid line it crosses (on Pitch bend, up to 32 a beat, so a bend sounds
+ * smooth), Alt-drag or right-drag erases. The lane scrolls with
  * the grid; values hold until the next event, so it's drawn as steps.
  */
 export function ControllerLane({ info, events, notes, pxPerBeat, width, grid, colour, scroller, onCommit }: Props) {

@@ -104,8 +104,9 @@ export function clampValue(lane: LaneInfo, value: number): number {
 
 /**
  * Lays a drawn stroke over a lane. The stroke's samples (beat, value; in the order drawn, though
- * only where several share a beat does it matter: the latest counts) are read on the grid: one
- * event at each grid line from the stroke's first beat to its last, with the stroke's value there
+ * only where several share a beat does it matter: the latest counts) are read at each drawing
+ * step (see `drawStep`: the grid, or finer on the Pitch bend lane) from the grid line at or before
+ * the stroke's first beat up to the grid line after its last, with the stroke's value there
  * (straight lines between samples), and repeats dropped. Events already in that stretch go. The
  * value that was in effect where the stroke ends (or the lane's resting value, on an empty
  * stretch) comes back right after it, so a short swell or bend doesn't leave the controller stuck
@@ -128,7 +129,9 @@ export function paint(events: ControllerEvent[], stroke: ControllerEvent[], grid
 
   const painted: ControllerEvent[] = [];
   let last = heldAt(before, from);
-  for (let beat = from; beat < to - EPSILON; beat += grid) {
+  const step = drawStep(lane, grid);
+  // Counted in whole steps from `from`, so a long stroke's beats don't drift from adding.
+  for (let i = 0, beat = from; beat < to - EPSILON; beat = from + ++i * step) {
     const value = clampValue(lane, sampleAt(samples, beat));
     if (value !== last) painted.push([round(beat), value]);
     last = value;
@@ -136,6 +139,21 @@ export function paint(events: ControllerEvent[], stroke: ControllerEvent[], grid
   // Back to what was there, unless the next event is right at the end anyway.
   const tail: ControllerEvent[] = resume !== last && !(after.length && Math.abs(after[0][0] - to) < EPSILON) ? [[round(to), resume]] : [];
   return [...before, ...painted, ...tail, ...after];
+}
+
+/** The finest step (beats) a stroke on the Pitch bend lane is read at: a 32nd of a beat. */
+export const BEND_STEP = 1 / 32;
+
+/**
+ * How far apart a stroke's events may be (beats). Every lane but Pitch bend puts at most one on
+ * each grid line. On the Pitch bend lane a bend read only on the grid is heard as jumps (a
+ * two-semitone bend over a beat on the 1/16 grid is four half-semitone steps), so each grid step
+ * is split into equal parts of at most `BEND_STEP`; the grid lines stay among them, triplet grids
+ * included.
+ */
+export function drawStep(lane: LaneInfo, grid: number): number {
+  if (lane.key !== "pitchBend" || grid <= BEND_STEP + EPSILON) return grid;
+  return grid / Math.ceil(grid / BEND_STEP - EPSILON);
 }
 
 /** Removes the events between two beats (either order), ends included. */
