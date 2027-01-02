@@ -291,6 +291,7 @@ export const mixer: Readonly<Record<string, string>> = {
   "What the filter does to each frequency": "フィルターが各周波数に与える変化",
   "Drag sideways for the cutoff, up for resonance": "左右にドラッグでカットオフ、上にドラッグでレゾナンス",
   "Knee": "ニー",
+  "Makeup": "メイクアップ",
   "Gain reduction: how far it turns the sound down now": "ゲインリダクション：いま音量をどれだけ下げているか",
   "Gain reduction in dB": "ゲインリダクション（dB）",
 
