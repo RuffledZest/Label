@@ -76,11 +76,12 @@ void LimiterPlugin::applyToBuffer (const te::PluginRenderContext& fc)
         for (int ch = 0; ch < numChannels; ++ch)
             peak = std::max (peak, std::abs (buffer.getSample (ch, i)));
 
+        // 2. The gain must be at or below every requirement inside the look-ahead window, so that each
+        //    peak is already handled when it leaves the delay. The sample leaving now still counts: its
+        //    slot is the one the incoming sample takes, so its requirement is read before it goes.
+        float target = requiredGain[(size_t) writePos];
         requiredGain[(size_t) writePos] = peak > ceiling ? ceiling / peak : 1.0f;
 
-        // 2. The gain must be at or below every requirement inside the look-ahead window,
-        //    so that each peak is already handled when it leaves the delay.
-        float target = 1.0f;
         for (auto g : requiredGain)
             target = std::min (target, g);
 
