@@ -34,7 +34,7 @@ const pasteInto = async (name) => {
   const song = path.join(scratch, `${name}.label`);
   const saved = await app.send({ type: "project.saveAs", path: song });
   const files = fs.existsSync(path.join(song, "audio")) ? fs.readdirSync(path.join(song, "audio")) : [];
-  return { ok: reply.ok && saved.ok && !!clip && !clip.missing, files, said: `${reply.error ?? ""} missing: ${clip?.missing}, audio: ${files.join()}` };
+  return { ok: reply.ok && saved.ok && !!clip && !clip.missing, start: clip?.start, files, said: `${reply.error ?? ""} missing: ${clip?.missing}, audio: ${files.join()}` };
 };
 
 // ---- From a song never saved ------------------------------------------------------------------------
@@ -45,6 +45,19 @@ await app.send({ type: "clip.copy", ids: [(await clips())[0].id] });
 await app.send({ type: "project.new", discardChanges: true });
 const first = await pasteInto("From unsaved");
 check("a clip from a song that was never saved plays in the next one", first.ok && first.files.join() === "Guitar.wav", first.said);
+
+// The playhead is at the start in both songs: "after the copied clip" was a place in the song it came from.
+check("...at the playhead, not after where it lay in the other song", first.start === 0, `start: ${first.start}`);
+
+// ---- Cut at 2 s, pasted in another song --------------------------------------------------------------
+await app.send({ type: "project.new", discardChanges: true });
+await app.send({ type: "project.import", paths: [guitar] });
+await waitFor(async () => (await clips()).length === 1);
+await app.send({ type: "clip.move", id: (await clips())[0].id, start: 2 });
+await app.send({ type: "clip.cut", ids: [(await clips())[0].id] });
+await app.send({ type: "project.new", discardChanges: true });
+const cut = await pasteInto("From a cut");
+check("a clip cut in one song goes to the playhead of the next", cut.ok && cut.start === 0, `start: ${cut.start}, ${cut.said}`);
 
 // ---- From a saved song ------------------------------------------------------------------------------
 await app.send({ type: "project.new", discardChanges: true });

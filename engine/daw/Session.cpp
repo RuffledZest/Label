@@ -464,6 +464,8 @@ juce::var Session::openProject (std::unique_ptr<Project> newProject)
     knownDirty.reset(); // worked out afresh for this song (dirtyForRefresh)
     dirtyCheck.stopTimer();
     compares.clear();
+    pasteNext.reset();        // the clipboard comes along, but where its next paste goes was a place in the last song
+    clipboardCutFrom.reset(); // (and so were the gaps a cut closed there)
     midiArmed.clear();
     midiCurrent = {};
 
