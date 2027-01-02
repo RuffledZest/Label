@@ -2,6 +2,8 @@
 
 ## Next release (not yet released)
 
+- **Your music is yours**: a page in the guide says it plainly. Release and sell what you make, Label's own sounds included.
+  The demo song is free to use too.
 - Fixed: after switching back to Label from another program (Alt+Tab, the taskbar), Space and the other
   shortcuts did nothing until a click in its window. They work at once now, and right after opening it.
 - Fixed: a sustain pedal still down where a clip ended, or where the song stopped, kept its notes ringing, also
