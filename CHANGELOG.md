@@ -38,6 +38,12 @@
 - **Stronger track colours and three track heights**: clips are filled with their track's colour, and the track list is
   tinted with it. Small, Medium and Large tracks are beside the zoom buttons (or Ctrl+Shift+scroll). Medium is the new
   usual height, a quarter lower than before; Large is the old one.
+- **A drawn pitch bend is smooth** instead of moving in steps of the grid.
+- **Humanize** keeps repeated notes of one pitch in order and doesn't make them overlap.
+- Fixed: clips copied in one song and pasted in another could land after the place they had in the first, not at the playhead.
+- Fixed: the Limiter let go one sample too early, which cut the top off the loudest peaks. It is a touch cleaner now.
+- The Compressor's Output is called **Makeup**, which is what it does. Songs, presets and automation stay as they were.
+- Fixed: Settings could say that kept sung phrases use more than their 1 GB.
 - Fixed: a Reverb or Delay turned off and on again played the rest of its old tail, even in another part of the song.
 - **Add Harmony… explains itself**: what a harmony is, what "third above" counts, and how each part sounds.
 - Fixed: soloing a track took away its reverb and delay (the buses it sends to). They are heard with it now, with only
