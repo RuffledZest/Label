@@ -75,7 +75,7 @@ const map = [
   [/engine\/daw\/RecentSongs|ui\/src\/state\/(tapTempo|recentSongs)|ui\/src\/transport\/TransportBar/, ["tap-recent-test"]],
   [/engine\/daw\/(Markers|Sections)|ui\/src\/arrange\/(MarkerLane|markers)/, ["markers-test", "sections-test", "arrange-done-test"]],
   [/engine\/daw\/Tempo|ui\/src\/arrange\/(TempoLane|MeterLane|Ruler)/, ["tempo-test", "meters-test", "markers-test"]],
-  [/ui\/src\/arrange\/(trackHeight|layout|ink|TrackHeader|arrange\.css)/, ["track-height-test", "ux-test"]],
+  [/ui\/src\/arrange\/(trackHeight|layout|ink|TrackHeader|arrange\.css)/, ["track-height-test", "clip-join-test", "ux-test"]],
   [/engine\/daw\/SongEnd|ui\/src\/arrange\/SongEnd/, ["song-end-test"]],
   [/engine\/daw\/(SongPackage|StoredZip)/, ["song-zip-test"]],
   [/engine\/daw\/(VoiceZip|Unzip)/, ["voice-zip-test", "song-zip-test"]],
