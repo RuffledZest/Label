@@ -42,6 +42,9 @@
 - **Humanize** keeps repeated notes of one pitch in order and doesn't make them overlap.
 - Fixed: clips copied in one song and pasted in another could land after the place they had in the first, not at the playhead.
 - Fixed: the Limiter let go one sample too early, which cut the top off the loudest peaks. It is a touch cleaner now.
+- **Label's own instruments follow Volume and Expression** (CC 7 and 11), so a MIDI file's fades and swells are heard, and
+  so is a keyboard's slider. Songs that already have such a lane play as they did.
+- Fixed: clicking the middle of a short audio clip could do nothing. The space around its gain is the clip's now.
 - The Compressor's Output is called **Makeup**, which is what it does. Songs, presets and automation stay as they were.
 - Fixed: Settings could say that kept sung phrases use more than their 1 GB.
 - Fixed: a Reverb or Delay turned off and on again played the rest of its old tail, even in another part of the song.
