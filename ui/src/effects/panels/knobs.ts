@@ -17,7 +17,7 @@ export const KNOBS: Record<string, KnobSpec[]> = {
     knob("knee", "Knee", (v) => `${v.toFixed(1)} dB`, 6),
     knob("attack", "Attack", ms, 10),
     knob("release", "Release", ms, 120),
-    knob("output", "Output", db, 0),
+    knob("output", "Makeup", db, 0),
     knob("lowCut", "Low cut", (v) => (v < 20.5 ? "—" : hz(v)), 20),
     knob("mix", "Mix", share, 1),
     knob("keyGain", "Key gain", db, 0),

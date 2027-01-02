@@ -88,6 +88,14 @@ test("every knob turns one of its effect's parameters, once", () => {
   }
 });
 
+test("a knob is called what its parameter is called in automation lanes and by the assistant", () => {
+  for (const type of own)
+    for (const k of KNOBS[type]) {
+      const p = effects.get(type)!.params.find((x) => x.id === k.id);
+      if (p) assert.equal(k.name, p.name, `${type}.${k.id}`);
+    }
+});
+
 test("a knob's double-click value is inside its parameter's range", () => {
   for (const type of own)
     for (const k of KNOBS[type]) {

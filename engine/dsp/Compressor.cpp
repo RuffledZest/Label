@@ -29,7 +29,7 @@ CompressorEffect::CompressorEffect (te::PluginCreationInfo info)
           { "attack", "Attack", { 0.1f, 200.0f, 0.0f, 0.4f }, 10.0f, ms },
           { "release", "Release", { 10.0f, 1000.0f, 0.0f, 0.4f }, 120.0f, ms },
           { "knee", "Knee", { 0.0f, 24.0f }, 6.0f, db },
-          { "output", "Output", { -12.0f, 24.0f }, 0.0f, db },
+          { "output", "Makeup", { -12.0f, 24.0f }, 0.0f, db },
           { "mix", "Mix", { 0.0f, 1.0f }, 1.0f, share },
           { "lowCut", "Low cut", { 20.0f, 500.0f, 0.0f, 0.5f }, 20.0f, cutHz },
           { "keyGain", "Key gain", { -24.0f, 24.0f }, 0.0f, db },

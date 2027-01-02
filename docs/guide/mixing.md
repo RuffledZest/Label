@@ -47,8 +47,8 @@ Gate, De-esser, Saturation, Filter and Pitch Shift.
 - **EQ**: drag a band's point on the curve to move it, scroll over it to make it wider or narrower,
   double-click it for 0 dB.
 - **Compressor**: turns down what is louder than **Threshold**, by **Ratio**. **Knee** makes that
-  gradual, **Low cut** keeps the bass from setting it off, and **Mix** blends in the plain sound. It,
-  the Limiter, the Gate and the De-esser show how far they turn the sound down as the song plays.
+  gradual, **Makeup** brings back the level it took, **Low cut** keeps the bass from setting it off,
+  and **Mix** blends in the plain sound. It, the Limiter, the Gate and the De-esser show how far they turn the sound down as the song plays.
 - **Delay**: set **Note** to keep the echoes in time with the song, or a **Time** of your own.
   **Ping-pong** sends them left and right in turn; **Low cut** and **High cut** make each echo softer.
 - **Filter**: low-pass, high-pass, band-pass or notch, 12 or 24 dB. Drag on its picture for the cutoff
