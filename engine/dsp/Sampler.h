@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/PlayedLevel.h"
 #include "dsp/SamplePlayer.h"
 
 #include <tracktion_engine/tracktion_engine.h>
@@ -99,6 +100,7 @@ public:
 private:
     std::vector<std::pair<te::AutomatableParameter::Ptr*, std::unique_ptr<juce::CachedValue<float>>>> values;
     juce::SmoothedValue<float> gain;
+    PlayedLevel played;
     sampler::Player player;
     double madeFor = 0;                             // the rate the player's sound was made for (0: none yet)
     juce::String cachedFile;

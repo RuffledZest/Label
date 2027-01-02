@@ -1,5 +1,6 @@
 #pragma once
 
+#include "dsp/PlayedLevel.h"
 #include "dsp/DrumPads.h"
 #include "dsp/DrumPlayer.h"
 
@@ -79,6 +80,7 @@ public:
 private:
     juce::CachedValue<float> levelValue, tuneValue;
     juce::SmoothedValue<float> gain;
+    PlayedLevel played;
     drums::Player player;
     double kitRate = 0;     // the rate the player's kit was made for (0: none yet)
     std::map<juce::String, std::shared_ptr<const drums::Sample>> files; // the kit's sounds, at kitRate

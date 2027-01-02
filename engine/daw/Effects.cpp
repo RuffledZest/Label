@@ -11,6 +11,7 @@
 #include "dsp/DrumSampler.h"
 #include "dsp/JapaneseInstruments.h"
 #include "dsp/DrumSounds.h"
+#include "dsp/PlayedLevel.h"
 #include "dsp/Sampler.h"
 #include "dsp/Spectrum.h"
 #include "dsp/Dynamics.h"
@@ -82,6 +83,7 @@ void registerBuiltIns (te::Engine& engine)
     engine.getPluginManager().createBuiltInType<ArpeggiatorPlugin>();  // on notes, before an instrument (isMidi)
     engine.getPluginManager().createBuiltInType<DrumSampler>();        // an instrument (daw/Instruments)
     engine.getPluginManager().createBuiltInType<Sampler>();            // another
+    engine.getPluginManager().createBuiltInType<SynthInstrument>();    // in place of Tracktion's (patch 0020)
     engine.getPluginManager().createBuiltInType<PluckedInstrument>();  // koto, shamisen, biwa
     engine.getPluginManager().createBuiltInType<FluteInstrument>();    // shakuhachi, shinobue
     engine.getPluginManager().createBuiltInType<ChannelInputPlugin>(); // trim and phase invert (daw/Channel)

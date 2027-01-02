@@ -9,6 +9,7 @@
 #include "daw/Folders.h"
 #include "daw/Freeze.h"
 #include "daw/KeptSound.h"
+#include "dsp/PlayedLevel.h"
 #include "dsp/DrumSampler.h"
 #include "dsp/Sampler.h"
 #include "daw/Ripple.h"
@@ -653,6 +654,9 @@ juce::var write (te::Edit& edit, const juce::File& bundleDir)
     if (edit.editPanLaw == te::PanLawLinear)
         set (project, "panLaw", "linear"); // since 19
 
+    if (PlayedLevel::isIgnored (edit))
+        set (project, "playedLevel", "ignored"); // since 20
+
     auto tempo = object();
     auto& tempoSequence = edit.tempoSequence;
     juce::Array<juce::var> changes;
@@ -828,6 +832,24 @@ static bool pansAnything (const juce::var& project)
     });
 }
 
+/** Whether any clip (a take in a folder included) has a Volume or Expression lane. */
+static bool hasLevelLanes (const juce::var& value)
+{
+    if (const auto* list = value.getArray())
+        return std::any_of (list->begin(), list->end(), hasLevelLanes);
+
+    const auto* fields = value.getDynamicObject();
+    if (fields == nullptr)
+        return false;
+
+    const auto& lanes = value["controllers"];
+    if (lanes.hasProperty ("cc7") || lanes.hasProperty ("cc11"))
+        return true;
+
+    const auto& all = fields->getProperties();
+    return std::any_of (all.begin(), all.end(), [] (const auto& field) { return hasLevelLanes (field.value); });
+}
+
 juce::Result migrate (juce::var& project)
 {
     if (project["format"].toString() != formatName)
@@ -969,6 +991,16 @@ juce::Result migrate (juce::var& project)
         set (project, "version", 19);
     }
 
+    // v19 -> v20: Label's own instruments hear Volume and Expression lanes ("playedLevel"). A song
+    // that has one keeps playing without it; in one that doesn't nothing changes.
+    if ((int) project["version"] == 19)
+    {
+        if (hasLevelLanes (project["tracks"]))
+            set (project, "playedLevel", "ignored");
+
+        set (project, "version", 20);
+    }
+
     // A version bump without its step above would otherwise open old files as if they were current.
     if ((int) project["version"] != currentVersion)
         return juce::Result::fail ("No migration from project format version " + project["version"].toString()
@@ -985,6 +1017,7 @@ juce::Result read (const juce::var& input, te::Edit& edit, const juce::File& bun
         return result;
 
     edit.editPanLaw = project["panLaw"].toString() == "linear" ? te::PanLawLinear : te::PanLaw3dBSides;
+    PlayedLevel::setIgnored (edit, project["playedLevel"].toString() == "ignored"); // before its instruments are made
 
     const auto& tempo = project["tempo"];
 

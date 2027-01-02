@@ -38,6 +38,7 @@ target_sources(LabelTests PRIVATE
     unit/RenderTests.cpp
     unit/InstrumentTests.cpp
     unit/JapaneseInstrumentTests.cpp
+    unit/PlayedLevelTests.cpp
     unit/LabelVocalPluginTests.cpp
     unit/ExportTests.cpp
     unit/DemoSongTests.cpp

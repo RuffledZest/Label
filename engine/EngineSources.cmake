@@ -108,6 +108,7 @@ set(LABEL_ENGINE_SOURCES
     dsp/Modulation.cpp
     dsp/Loudness.cpp
     dsp/OutputGuard.cpp
+    dsp/PlayedLevel.cpp
     dsp/PluckedStrings.cpp
     dsp/SamplePlayer.cpp
     dsp/Sampler.cpp

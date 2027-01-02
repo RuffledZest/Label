@@ -96,6 +96,7 @@ void ModelledInstrument::initialise (const te::PluginInitialisationInfo& info)
     bend = wheel = 0.0;
     expression = 1.0;
     gain.reset (sampleRate, 0.02);
+    played.prepare (sampleRate, edit, PlayedLevel::Hears::volume); // expression: modelGain and the flutes' breath
     gain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (level->getCurrentValue(), quietestDb) * modelGain());
 }
 
@@ -179,6 +180,7 @@ void ModelledInstrument::applyToBuffer (const te::PluginRenderContext& fc)
         reverb.processStereo (left, right, count);
         from += count;
     }
+    played.apply (fc);
 }
 
 // ---- Strings ------------------------------------------------------------------------------------

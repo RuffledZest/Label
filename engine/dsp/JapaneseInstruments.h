@@ -1,6 +1,7 @@
 #pragma once
 
 #include "dsp/Flutes.h"
+#include "dsp/PlayedLevel.h"
 #include "dsp/PluckedStrings.h"
 
 #include <tracktion_engine/tracktion_engine.h>
@@ -72,6 +73,7 @@ private:
     std::atomic<bool> forget { false };
     juce::CachedValue<float> levelValue, roomValue;
     juce::SmoothedValue<float> gain;
+    PlayedLevel played;
     juce::Reverb reverb;
     std::vector<float> dry;
     double sampleRate = 44100.0;

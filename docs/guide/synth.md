@@ -48,6 +48,15 @@ chord in a clip, one after another in time with the song.
 - **Octaves** repeats the notes one to four octaves up. **Length** makes them short or joined.
 - **Hold** keeps the chord going after you let go, until you play another.
 
+## Volume and expression
+
+All of Label's own instruments, the drums included, follow MIDI's **Volume** (CC 7) and **Expression**
+(CC 11): a keyboard's slider or pedal, the fades in a MIDI file, or a lane you draw under the piano roll
+(**Expression** is a tab there, Volume is under **More**). Volume at 100 leaves the sound as it is, and so does
+Expression at 127. After you stop or jump, the next note starts from those again unless the clip says otherwise.
+
+A song saved by an older Label that already has such a lane keeps playing as it did, without them.
+
 ## Japanese instruments
 
 The browser's Instruments, and **Change Sound…**, have a koto, a shamisen, a biwa, a shakuhachi, a
